@@ -322,10 +322,7 @@ func (p *Parser) primaryKeyColumnConstraint() {
 	} else if p.is(token.KindDesc) {
 		p.term(token.KindDesc)
 	}
-
-	if p.is(token.KindOn) {
-		p.conflictClause()
-	}
+	p.conflictClause()
 
 	if p.is(token.KindAutoincrement) {
 		p.term(token.KindAutoincrement)
@@ -339,10 +336,7 @@ func (p *Parser) notNullColumnConstraint() {
 
 	p.term(token.KindNot)
 	p.term(token.KindNull)
-
-	if p.is(token.KindOn) {
-		p.conflictClause()
-	}
+	p.conflictClause()
 }
 
 // uniqueColumnConstraint parses a unique column constraint clause.
@@ -351,10 +345,7 @@ func (p *Parser) uniqueColumnConstraint() {
 	defer p.popTree()
 
 	p.term(token.KindUnique)
-
-	if p.is(token.KindOn) {
-		p.conflictClause()
-	}
+	p.conflictClause()
 }
 
 // checkColumnConstraint parses a check column constraint clause.
@@ -491,6 +482,10 @@ func (p *Parser) foreignKeyMatch() {
 
 // conflictClause parses a conflict clause.
 func (p *Parser) conflictClause() {
+	if !p.is(token.KindOn) {
+		return
+	}
+
 	p.pushChild(parsetree.KindConflictClause)
 	defer p.popTree()
 
@@ -743,22 +738,12 @@ func (p *Parser) createTableColumns() {
 	}
 
 	p.term(token.KindRightParen)
-
-	if p.isAnyOf(token.KindWithout, token.KindStrict) {
-		p.tableOptions()
-	}
+	p.tableOptions()
 }
 
 func (p *Parser) createTableSelect() {
 	p.term(token.KindAs)
-
-	// TODO: see if we can put p.withClause inside p.selectStatement
-	var withClause parsetree.NonTerminal
-	if p.is(token.KindWith) {
-		withClause = p.withClause()
-	}
-
-	p.selectStatement(withClause)
+	p.selectStatement(p.withClause())
 }
 
 // tableConstraintList parses a list of tale constraints in a create table.
@@ -805,10 +790,7 @@ func (p *Parser) primaryKeyTableConstraint() {
 	p.term(token.KindLeftParen)
 	p.indexedColumnList()
 	p.term(token.KindRightParen)
-
-	if p.is(token.KindOn) {
-		p.conflictClause()
-	}
+	p.conflictClause()
 }
 
 // uniqueTableConstraint parses a unique table constraint clause.
@@ -820,10 +802,7 @@ func (p *Parser) uniqueTableConstraint() {
 	p.term(token.KindLeftParen)
 	p.indexedColumnList()
 	p.term(token.KindRightParen)
-
-	if p.is(token.KindOn) {
-		p.conflictClause()
-	}
+	p.conflictClause()
 }
 
 // checkTableConstraint parses a check table constraint clause.
@@ -852,6 +831,10 @@ func (p *Parser) foreignKeyTableConstraint() {
 
 // tableOptions parses a table options clause.
 func (p *Parser) tableOptions() {
+	if !p.isAnyOf(token.KindWithout, token.KindStrict) {
+		return
+	}
+
 	p.pushChild(parsetree.KindCommaList)
 	defer p.popTree()
 
@@ -954,11 +937,7 @@ func (p *Parser) triggerBody() {
 	p.term(token.KindBegin)
 
 	for {
-		var withClause parsetree.NonTerminal
-		if p.is(token.KindWith) {
-			withClause = p.withClause()
-		}
-
+		withClause := p.withClause()
 		switch p.token(token.KindDelete, token.KindInsert, token.KindSelect, token.KindUpdate) {
 		case token.KindDelete:
 			p.delete(withClause)
@@ -1010,13 +989,7 @@ func (p *Parser) createView() {
 	}
 
 	p.term(token.KindAs)
-
-	var withClause parsetree.NonTerminal
-	if p.is(token.KindWith) {
-		withClause = p.withClause()
-	}
-
-	p.selectStatement(withClause)
+	p.selectStatement(p.withClause())
 }
 
 // createVirtualTable parses a create virtual table statement.
@@ -1122,26 +1095,18 @@ func (p *Parser) delete(withClause parsetree.NonTerminal) {
 	p.term(token.KindDelete)
 	p.term(token.KindFrom)
 	p.qualifiedTableName()
-
-	if p.is(token.KindWhere) {
-		p.whereClause()
-	}
-
-	if p.is(token.KindReturning) {
-		p.returningClause()
-	}
-
-	if p.is(token.KindOrder) {
-		p.orderByClause()
-	}
-
-	if p.is(token.KindLimit) {
-		p.limitClause()
-	}
+	p.whereClause()
+	p.returningClause()
+	p.orderByClause()
+	p.limitClause()
 }
 
 // withClause parses a with clause.
 func (p *Parser) withClause() parsetree.NonTerminal {
+	if !p.is(token.KindWith) {
+		return nil
+	}
+
 	p.pushTreeKind(parsetree.KindWithClause)
 
 	p.term(token.KindWith)
@@ -1187,11 +1152,7 @@ func (p *Parser) cte() {
 	}
 
 	p.term(token.KindLeftParen)
-	var withClause parsetree.NonTerminal
-	if p.is(token.KindWith) {
-		withClause = p.withClause()
-	}
-	p.selectStatement(withClause)
+	p.selectStatement(p.withClause())
 	p.term(token.KindRightParen)
 }
 
@@ -1223,6 +1184,10 @@ func (p *Parser) qualifiedTableName() {
 
 // returningClause parses a returning clause.
 func (p *Parser) returningClause() {
+	if !p.is(token.KindReturning) {
+		return
+	}
+
 	p.pushChild(parsetree.KindReturningClause)
 	defer p.popTree()
 
@@ -1264,6 +1229,10 @@ func (p *Parser) returningItem() {
 
 // whereClause parses a where clause.
 func (p *Parser) whereClause() {
+	if !p.is(token.KindWhere) {
+		return
+	}
+
 	p.pushChild(parsetree.KindWhereClause)
 	defer p.popTree()
 
@@ -1658,11 +1627,7 @@ func (p *Parser) addIn() {
 		p.term()
 
 		if p.isAnyOf(token.KindWith, token.KindSelect) {
-			var withClause parsetree.NonTerminal
-			if p.is(token.KindWith) {
-				withClause = p.withClause()
-			}
-			p.selectStatement(withClause)
+			p.selectStatement(p.withClause())
 		} else if p.isStartOfExpression() {
 			p.expressionList()
 		}
@@ -2116,14 +2081,8 @@ func (p *Parser) functionCall() parsetree.NonTerminal {
 	p.term(token.KindLeftParen)
 	p.functionArguments()
 	p.term(token.KindRightParen)
-
-	if p.is(token.KindFilter) {
-		p.filterClause()
-	}
-
-	if p.is(token.KindOver) {
-		p.overClause()
-	}
+	p.filterClause()
+	p.overClause()
 
 	return p.popTree()
 }
@@ -2146,13 +2105,15 @@ func (p *Parser) functionArguments() {
 		p.term()
 	}
 	p.expressionList()
-	if p.is(token.KindOrder) {
-		p.orderByClause()
-	}
+	p.orderByClause()
 }
 
 // orderByClause parses an order by clause.
 func (p *Parser) orderByClause() {
+	if !p.is(token.KindOrder) {
+		return
+	}
+
 	p.pushChild(parsetree.KindOrderByClause)
 	defer p.popTree()
 
@@ -2191,6 +2152,10 @@ func (p *Parser) orderingTerm() {
 
 // filterClause parses a filter clause.
 func (p *Parser) filterClause() {
+	if !p.is(token.KindFilter) {
+		return
+	}
+
 	p.pushChild(parsetree.KindFilterClause)
 	defer p.popTree()
 
@@ -2203,6 +2168,10 @@ func (p *Parser) filterClause() {
 
 // overClause parses a over clause.
 func (p *Parser) overClause() {
+	if !p.is(token.KindOver) {
+		return
+	}
+
 	p.pushChild(parsetree.KindOverClause)
 	defer p.popTree()
 
@@ -2226,22 +2195,18 @@ func (p *Parser) windowDefinition() {
 		p.termKind(parsetree.KindWindowName)
 	}
 
-	if p.is(token.KindPartition) {
-		p.partitionBy()
-	}
-
-	if p.is(token.KindOrder) {
-		p.orderByClause()
-	}
-
-	if p.isAnyOf(token.KindRange, token.KindRows, token.KindGroups) {
-		p.frameSpec()
-	}
+	p.partitionBy()
+	p.orderByClause()
+	p.frameSpec()
 
 	p.term(token.KindRightParen)
 }
 
 func (p *Parser) partitionBy() {
+	if !p.is(token.KindPartition) {
+		return
+	}
+
 	p.pushChild(parsetree.KindPartitionBy)
 	defer p.popTree()
 
@@ -2252,6 +2217,10 @@ func (p *Parser) partitionBy() {
 
 // frameSpec parses a frame spec clause.
 func (p *Parser) frameSpec() {
+	if !p.isAnyOf(token.KindRange, token.KindRows, token.KindGroups) {
+		return
+	}
+
 	p.pushChild(parsetree.KindFrameSpec)
 	defer p.popTree()
 
@@ -2336,13 +2305,7 @@ func (p *Parser) parenSelect() parsetree.NonTerminal {
 	p.pushTreeKind(parsetree.KindParenSelect)
 
 	p.term(token.KindLeftParen)
-
-	var withClause parsetree.NonTerminal
-	if p.is(token.KindWith) {
-		withClause = p.withClause()
-	}
-	p.selectStatement(withClause)
-
+	p.selectStatement(p.withClause())
 	p.term(token.KindRightParen)
 
 	return p.popTree()
@@ -2379,13 +2342,7 @@ func (p *Parser) exists() parsetree.NonTerminal {
 
 	p.term(token.KindExists)
 	p.term(token.KindLeftParen)
-
-	var withClause parsetree.NonTerminal
-	if p.is(token.KindWith) {
-		withClause = p.withClause()
-	}
-	p.selectStatement(withClause)
-
+	p.selectStatement(p.withClause())
 	p.term(token.KindRightParen)
 
 	return p.popTree()
@@ -2413,10 +2370,7 @@ func (p *Parser) caseExpression() parsetree.NonTerminal {
 	for p.is(token.KindWhen) {
 		p.when()
 	}
-
-	if p.is(token.KindElse) {
-		p.caseElse()
-	}
+	p.caseElse()
 
 	p.term(token.KindEnd)
 
@@ -2436,6 +2390,10 @@ func (p *Parser) when() {
 
 // caseElse parses an else part of a case expression.
 func (p *Parser) caseElse() {
+	if !p.is(token.KindElse) {
+		return
+	}
+
 	p.pushChild(parsetree.KindElse)
 	defer p.popTree()
 
@@ -2515,27 +2473,16 @@ func (p *Parser) insert(withClause parsetree.NonTerminal) {
 	case token.KindValues:
 		p.term()
 		p.addChild(p.insertValuesList())
-		if p.is(token.KindOn) {
-			p.upsertClause()
-		}
+		p.upsertClause()
 	case token.KindWith, token.KindSelect:
-		var withClause parsetree.NonTerminal
-		if p.tok[0].Kind == token.KindWith {
-			withClause = p.withClause()
-		}
-		p.selectStatement(withClause)
-
-		if p.is(token.KindOn) {
-			p.upsertClause()
-		}
+		p.selectStatement(p.withClause())
+		p.upsertClause()
 	default:
 		p.term(token.KindDefault)
 		p.term(token.KindValues)
 	}
 
-	if p.is(token.KindReturning) {
-		p.returningClause()
-	}
+	p.returningClause()
 }
 
 // insertValues parses the values list of a insert.
@@ -2568,6 +2515,10 @@ func (p *Parser) insertValuesItem() {
 
 // upsertClause parses a upsert clause.
 func (p *Parser) upsertClause() {
+	if !p.is(token.KindOn) {
+		return
+	}
+
 	p.pushChild(parsetree.KindUpsertClause)
 	defer p.popTree()
 
@@ -2589,10 +2540,7 @@ func (p *Parser) upsertClauseItem() {
 		p.term()
 		p.indexedColumnExprList()
 		p.term(token.KindRightParen)
-
-		if p.is(token.KindWhere) {
-			p.whereClause()
-		}
+		p.whereClause()
 	}
 
 	p.term(token.KindDo)
@@ -2604,10 +2552,7 @@ func (p *Parser) upsertClauseItem() {
 		p.term(token.KindUpdate)
 		p.term(token.KindSet)
 		p.updateSetItemList()
-
-		if p.is(token.KindWhere) {
-			p.whereClause()
-		}
+		p.whereClause()
 	}
 }
 
@@ -2751,13 +2696,8 @@ func (p *Parser) selectStatement(withClause parsetree.NonTerminal) {
 		}
 	}
 
-	if p.is(token.KindOrder) {
-		p.orderByClause()
-	}
-
-	if p.is(token.KindLimit) {
-		p.limitClause()
-	}
+	p.orderByClause()
+	p.limitClause()
 }
 
 // selectCore parses a select core.
@@ -2777,26 +2717,11 @@ func (p *Parser) selectCore() {
 	}
 
 	p.resultColumnList()
-
-	if p.is(token.KindFrom) {
-		p.fromClause()
-	}
-
-	if p.is(token.KindWhere) {
-		p.whereClause()
-	}
-
-	if p.is(token.KindGroup) {
-		p.groupByClause()
-	}
-
-	if p.is(token.KindHaving) {
-		p.havingClause()
-	}
-
-	if p.is(token.KindWindow) {
-		p.windowClause()
-	}
+	p.fromClause()
+	p.whereClause()
+	p.groupByClause()
+	p.havingClause()
+	p.windowClause()
 }
 
 // resultColumnList parses a list of result columns.
@@ -2835,6 +2760,10 @@ func (p *Parser) resultColumn() {
 
 // fromClause parses a from clause.
 func (p *Parser) fromClause() {
+	if !p.is(token.KindFrom) {
+		return
+	}
+
 	p.pushChild(parsetree.KindFromClause)
 	defer p.popTree()
 
@@ -2853,10 +2782,7 @@ func (p *Parser) joinClause() {
 		token.KindNatural, token.KindOuter, token.KindRight, token.KindJoin) {
 		p.joinOperator()
 		p.tableOrSubquery()
-
-		if p.isAnyOf(token.KindOn, token.KindUsing) {
-			p.joinConstraint()
-		}
+		p.joinConstraint()
 	}
 }
 
@@ -2884,6 +2810,10 @@ func (p *Parser) joinOperator() {
 
 // joinConstraint parses a join constraint.
 func (p *Parser) joinConstraint() {
+	if !p.isAnyOf(token.KindOn, token.KindUsing) {
+		return
+	}
+
 	p.pushChild(parsetree.KindJoinConstraint)
 	defer p.popTree()
 
@@ -2912,12 +2842,7 @@ func (p *Parser) tableOrSubquery() {
 
 	switch p.token(token.KindWith, token.KindSelect, token.KindIdentifier, token.KindTemp, token.KindLeftParen) {
 	case token.KindWith, token.KindSelect:
-		var withClause parsetree.NonTerminal
-		if p.is(token.KindWith) {
-			withClause = p.withClause()
-		}
-
-		p.selectStatement(withClause)
+		p.selectStatement(p.withClause())
 
 		p.term(token.KindRightParen)
 
@@ -2977,6 +2902,10 @@ func (p *Parser) tableOrSubquery_table() {
 
 // groupByClause parses a group by clause.
 func (p *Parser) groupByClause() {
+	if !p.is(token.KindGroup) {
+		return
+	}
+
 	p.pushChild(parsetree.KindGroupByClause)
 	defer p.popTree()
 
@@ -2987,6 +2916,10 @@ func (p *Parser) groupByClause() {
 
 // havingClause parses a having clause.
 func (p *Parser) havingClause() {
+	if !p.is(token.KindHaving) {
+		return
+	}
+
 	p.pushChild(parsetree.KindHavingClause)
 	defer p.popTree()
 
@@ -2996,6 +2929,10 @@ func (p *Parser) havingClause() {
 
 // windowClause parses a window clause.
 func (p *Parser) windowClause() {
+	if !p.is(token.KindWindow) {
+		return
+	}
+
 	p.pushChild(parsetree.KindWindowClause)
 	defer p.popTree()
 
@@ -3072,6 +3009,10 @@ func (p *Parser) compoundOperator() {
 
 // limitClause parses a limit clause.
 func (p *Parser) limitClause() {
+	if !p.is(token.KindLimit) {
+		return
+	}
+
 	p.pushChild(parsetree.KindLimitClause)
 	defer p.popTree()
 
@@ -3104,26 +3045,11 @@ func (p *Parser) update(withClause parsetree.NonTerminal) {
 
 	p.term(token.KindSet)
 	p.updateSetItemList()
-
-	if p.is(token.KindFrom) {
-		p.fromClause()
-	}
-
-	if p.is(token.KindWhere) {
-		p.whereClause()
-	}
-
-	if p.is(token.KindReturning) {
-		p.returningClause()
-	}
-
-	if p.is(token.KindOrder) {
-		p.orderByClause()
-	}
-
-	if p.is(token.KindLimit) {
-		p.limitClause()
-	}
+	p.fromClause()
+	p.whereClause()
+	p.returningClause()
+	p.orderByClause()
+	p.limitClause()
 }
 
 // vacuum parses a vacuum statement.
