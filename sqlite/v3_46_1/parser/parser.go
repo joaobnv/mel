@@ -3,6 +3,9 @@ package parser
 
 // TODO: implement the quote rule exceptions: lang_keywords.html.
 // TODO: handle tables named TEMP, and also columns named TEMP.
+// TODO: create a method tableRef
+// TODO: create the methods ifNotExists and ifExists
+// TODO: create the method list(item func...)
 
 import (
 	"fmt"
@@ -65,13 +68,13 @@ func (p *Parser) SQLStatement() (c parsetree.Construction, comments map[*token.T
 	var explain bool
 	if p.isSeq(token.KindExplain, token.KindQuery) {
 		p.pushTreeKind(parsetree.KindExplainQueryPlan)
-		p.term(token.KindExplain)
-		p.term(token.KindQuery)
-		p.term(token.KindPlan)
+		p.termReq(token.KindExplain)
+		p.termReq(token.KindQuery)
+		p.termReq(token.KindPlan)
 		explain = true
 	} else if p.is(token.KindExplain) {
 		p.pushTreeKind(parsetree.KindExplain)
-		p.term(token.KindExplain)
+		p.termReq(token.KindExplain)
 		explain = true
 	}
 
@@ -122,11 +125,7 @@ func (p *Parser) SQLStatement() (c parsetree.Construction, comments map[*token.T
 		p.addChild(p.popTree())
 	}
 
-	if p.is(token.KindSemicolon) {
-		p.term(token.KindSemicolon)
-	} else if p.is(token.KindEOF) {
-		p.term(token.KindEOF)
-	}
+	p.term(token.KindSemicolon, token.KindEOF)
 
 	p.comments = nil
 	return p.popTree(), comments
@@ -137,15 +136,15 @@ func (p *Parser) alterTable() {
 	p.pushChild(parsetree.KindAlterTable)
 	defer p.popTree()
 
-	p.term(token.KindAlter)
-	p.term(token.KindTable)
+	p.termReq(token.KindAlter)
+	p.termReq(token.KindTable)
 
 	if p.isSeq(token.KindIdentifier, token.KindDot) {
 		p.termKind(parsetree.KindSchemaName, token.KindIdentifier)
-		p.term(token.KindDot)
+		p.termReq(token.KindDot)
 	}
 
-	p.termKind(parsetree.KindTableName, token.KindIdentifier)
+	p.termKindReq(parsetree.KindTableName, token.KindIdentifier)
 
 	switch p.token(token.KindRename, token.KindAdd, token.KindDrop) {
 	case token.KindRename:
@@ -166,36 +165,28 @@ func (p *Parser) alterTableRenameTo() {
 	p.pushChild(parsetree.KindRenameTo)
 	defer p.popTree()
 
-	p.term(token.KindRename)
-	p.term(token.KindTo)
-	p.termKind(parsetree.KindTableName, token.KindIdentifier)
+	p.termReq(token.KindRename)
+	p.termReq(token.KindTo)
+	p.termKindReq(parsetree.KindTableName, token.KindIdentifier)
 }
 
 func (p *Parser) alterTableRenameColumn() {
 	p.pushChild(parsetree.KindRenameColumn)
 	defer p.popTree()
 
-	p.term(token.KindRename)
-
-	if p.is(token.KindColumn) {
-		p.term(token.KindColumn)
-	}
-
-	p.termKind(parsetree.KindColumnName, token.KindIdentifier)
-	p.term(token.KindTo)
-	p.termKind(parsetree.KindColumnName, token.KindIdentifier)
+	p.termReq(token.KindRename)
+	p.term(token.KindColumn)
+	p.termKindReq(parsetree.KindColumnName, token.KindIdentifier)
+	p.termReq(token.KindTo)
+	p.termKindReq(parsetree.KindColumnName, token.KindIdentifier)
 }
 
 func (p *Parser) alterTableAddColumn() {
 	p.pushChild(parsetree.KindAddColumn)
 	defer p.popTree()
 
-	p.term(token.KindAdd)
-
-	if p.is(token.KindColumn) {
-		p.term(token.KindColumn)
-	}
-
+	p.termReq(token.KindAdd)
+	p.term(token.KindColumn)
 	p.token(token.KindIdentifier)
 	p.columnDefinition()
 }
@@ -204,13 +195,9 @@ func (p *Parser) alterTableDropColumn() {
 	p.pushChild(parsetree.KindDropColumn)
 	defer p.popTree()
 
-	p.term(token.KindDrop)
-
-	if p.is(token.KindColumn) {
-		p.term(token.KindColumn)
-	}
-
-	p.termKind(parsetree.KindColumnName, token.KindIdentifier)
+	p.termReq(token.KindDrop)
+	p.term(token.KindColumn)
+	p.termKindReq(parsetree.KindColumnName, token.KindIdentifier)
 }
 
 func (p *Parser) columnDefinitionList() {
@@ -229,7 +216,7 @@ func (p *Parser) columnDefinition() {
 	p.pushChild(parsetree.KindColumnDefinition)
 	defer p.popTree()
 
-	p.termKind(parsetree.KindColumnName, token.KindIdentifier)
+	p.termKindReq(parsetree.KindColumnName, token.KindIdentifier)
 
 	if p.is(token.KindIdentifier) {
 		p.typeName()
@@ -246,36 +233,27 @@ func (p *Parser) typeName() {
 	p.pushChild(parsetree.KindTypeName)
 	defer p.popTree()
 
+	p.termReq(token.KindIdentifier)
 	p.term(token.KindIdentifier)
-	for p.is(token.KindIdentifier) {
-		p.term(token.KindIdentifier)
-	}
 
-	if !p.is(token.KindLeftParen) {
+	if !p.term(token.KindLeftParen) {
 		return
 	}
 
-	p.term(token.KindLeftParen)
 	p.signedNumber()
 
-	if p.is(token.KindRightParen) {
-		p.term(token.KindRightParen)
+	if p.term(token.KindRightParen) {
 		return
 	}
 
-	p.term(token.KindComma)
+	p.termReq(token.KindComma)
 	p.signedNumber()
-	p.term(token.KindRightParen)
+	p.termReq(token.KindRightParen)
 }
 
 func (p *Parser) signedNumber() {
-	if p.is(token.KindMinus) {
-		p.term(token.KindMinus)
-	} else if p.is(token.KindPlus) {
-		p.term(token.KindPlus)
-	}
-
-	p.term(token.KindNumeric)
+	p.term(token.KindMinus, token.KindPlus)
+	p.termReq(token.KindNumeric)
 }
 
 // columnConstraint parses a column constraint.
@@ -283,9 +261,8 @@ func (p *Parser) columnConstraint() {
 	p.pushChild(parsetree.KindColumnConstraint)
 	defer p.popTree()
 
-	if p.is(token.KindConstraint) {
-		p.term(token.KindConstraint)
-		p.termKind(parsetree.KindConstraintName, token.KindIdentifier)
+	if p.term(token.KindConstraint) {
+		p.termKindReq(parsetree.KindConstraintName, token.KindIdentifier)
 	}
 
 	switch p.token(token.KindPrimary, token.KindNot, token.KindUnique, token.KindCheck, token.KindDefault,
@@ -314,19 +291,11 @@ func (p *Parser) primaryKeyColumnConstraint() {
 	p.pushChild(parsetree.KindPrimaryKeyColumnConstraint)
 	defer p.popTree()
 
-	p.term(token.KindPrimary)
-	p.term(token.KindKey)
-
-	if p.is(token.KindAsc) {
-		p.term(token.KindAsc)
-	} else if p.is(token.KindDesc) {
-		p.term(token.KindDesc)
-	}
+	p.termReq(token.KindPrimary)
+	p.termReq(token.KindKey)
+	p.term(token.KindAsc, token.KindDesc)
 	p.conflictClause()
-
-	if p.is(token.KindAutoincrement) {
-		p.term(token.KindAutoincrement)
-	}
+	p.term(token.KindAutoincrement)
 }
 
 // notNullColumnConstraint parses a not null column constraint clause.
@@ -334,8 +303,8 @@ func (p *Parser) notNullColumnConstraint() {
 	p.pushChild(parsetree.KindNotNullColumnConstraint)
 	defer p.popTree()
 
-	p.term(token.KindNot)
-	p.term(token.KindNull)
+	p.termReq(token.KindNot)
+	p.termReq(token.KindNull)
 	p.conflictClause()
 }
 
@@ -344,7 +313,7 @@ func (p *Parser) uniqueColumnConstraint() {
 	p.pushChild(parsetree.KindUniqueColumnConstraint)
 	defer p.popTree()
 
-	p.term(token.KindUnique)
+	p.termReq(token.KindUnique)
 	p.conflictClause()
 }
 
@@ -353,10 +322,10 @@ func (p *Parser) checkColumnConstraint() {
 	p.pushChild(parsetree.KindCheckColumnConstraint)
 	defer p.popTree()
 
-	p.term(token.KindCheck)
-	p.term(token.KindLeftParen)
+	p.termReq(token.KindCheck)
+	p.termReq(token.KindLeftParen)
 	p.expression()
-	p.term(token.KindRightParen)
+	p.termReq(token.KindRightParen)
 }
 
 // defaultColumnConstraint parses a default column constraint clause.
@@ -364,14 +333,13 @@ func (p *Parser) defaultColumnConstraint() {
 	p.pushChild(parsetree.KindDefaultColumnConstraint)
 	defer p.popTree()
 
-	p.term(token.KindDefault)
+	p.termReq(token.KindDefault)
 
-	if p.is(token.KindLeftParen) {
-		p.term(token.KindLeftParen)
+	if p.term(token.KindLeftParen) {
 		p.expression()
-		p.term(token.KindRightParen)
+		p.termReq(token.KindRightParen)
 	} else if p.isLiteralValue() {
-		p.term()
+		p.termReq()
 	} else { // note that a numeric token is a literal value
 		p.token(token.KindPlus, token.KindMinus)
 		p.signedNumber()
@@ -383,8 +351,8 @@ func (p *Parser) collateColumnConstraint() {
 	p.pushChild(parsetree.KindCollateColumnConstraint)
 	defer p.popTree()
 
-	p.term(token.KindCollate)
-	p.termKind(parsetree.KindCollationName, token.KindIdentifier)
+	p.termReq(token.KindCollate)
+	p.termKindReq(parsetree.KindCollationName, token.KindIdentifier)
 }
 
 // generatedColumnConstraint parses a generated column constraint clause.
@@ -392,19 +360,15 @@ func (p *Parser) generatedColumnConstraint() {
 	p.pushChild(parsetree.KindGeneratedColumnConstraint)
 	defer p.popTree()
 
-	if p.is(token.KindGenerated) {
-		p.term()
-		p.term(token.KindAlways)
+	if p.term(token.KindGenerated) {
+		p.termReq(token.KindAlways)
 	}
 
-	p.term(token.KindAs)
-	p.term(token.KindLeftParen)
+	p.termReq(token.KindAs)
+	p.termReq(token.KindLeftParen)
 	p.expression()
-	p.term(token.KindRightParen)
-
-	if p.isAnyOf(token.KindStored, token.KindVirtual) {
-		p.term()
-	}
+	p.termReq(token.KindRightParen)
+	p.term(token.KindStored, token.KindVirtual)
 }
 
 // foreignKeyColumnConstraint parses a foreignKey column constraint clause.
@@ -420,13 +384,12 @@ func (p *Parser) foreignKeyClause() {
 	p.pushChild(parsetree.KindForeignKeyClause)
 	defer p.popTree()
 
-	p.term(token.KindReferences)
-	p.termKind(parsetree.KindTableName, token.KindIdentifier)
+	p.termReq(token.KindReferences)
+	p.termKindReq(parsetree.KindTableName, token.KindIdentifier)
 
-	if p.is(token.KindLeftParen) {
-		p.term(token.KindLeftParen)
+	if p.term(token.KindLeftParen) {
 		p.columnNameList()
-		p.term(token.KindRightParen)
+		p.termReq(token.KindRightParen)
 	}
 
 	if !p.isAnyOf(token.KindOn, token.KindMatch, token.KindDeferrable, token.KindNot) {
@@ -445,39 +408,35 @@ func (p *Parser) foreignKeyClause() {
 		return
 	}
 
-	if p.is(token.KindNot) {
-		p.term()
-	}
-	p.term(token.KindDeferrable)
+	p.term(token.KindNot)
+	p.termReq(token.KindDeferrable)
 
-	if !p.is(token.KindInitially) {
-		return
+	if p.term(token.KindInitially) {
+		p.termReq(token.KindDeferred, token.KindImmediate)
 	}
-	p.term()
-	p.term(token.KindDeferred, token.KindImmediate)
 }
 
 func (p *Parser) foreignKeyOn() {
-	p.term(token.KindOn)
-	p.term(token.KindDelete, token.KindUpdate)
+	p.termReq(token.KindOn)
+	p.termReq(token.KindDelete, token.KindUpdate)
 
 	switch p.token(token.KindSet, token.KindCascade, token.KindRestrict, token.KindNo) {
 	case token.KindSet:
-		p.term(token.KindSet)
-		p.term(token.KindNull, token.KindDefault)
+		p.termReq(token.KindSet)
+		p.termReq(token.KindNull, token.KindDefault)
 	case token.KindCascade:
-		p.term(token.KindCascade)
+		p.termReq(token.KindCascade)
 	case token.KindRestrict:
-		p.term(token.KindRestrict)
+		p.termReq(token.KindRestrict)
 	case token.KindNo:
-		p.term(token.KindNo)
-		p.term(token.KindAction)
+		p.termReq(token.KindNo)
+		p.termReq(token.KindAction)
 	}
 }
 
 func (p *Parser) foreignKeyMatch() {
-	p.term(token.KindMatch)
-	p.term(token.KindIdentifier)
+	p.termReq(token.KindMatch)
+	p.termReq(token.KindIdentifier)
 }
 
 // conflictClause parses a conflict clause.
@@ -489,9 +448,9 @@ func (p *Parser) conflictClause() {
 	p.pushChild(parsetree.KindConflictClause)
 	defer p.popTree()
 
-	p.term(token.KindOn)
-	p.term(token.KindConflict)
-	p.term(token.KindRollback, token.KindAbort, token.KindFail, token.KindIgnore, token.KindReplace)
+	p.termReq(token.KindOn)
+	p.termReq(token.KindConflict)
+	p.termReq(token.KindRollback, token.KindAbort, token.KindFail, token.KindIgnore, token.KindReplace)
 }
 
 // analyze parses a analyze statement.
@@ -499,14 +458,14 @@ func (p *Parser) analyze() {
 	p.pushChild(parsetree.KindAnalyze)
 	defer p.popTree()
 
-	p.term(token.KindAnalyze)
+	p.termReq(token.KindAnalyze)
 
 	if p.isSeq(token.KindIdentifier, token.KindDot) {
-		p.termKind(parsetree.KindSchemaName, token.KindIdentifier)
-		p.term(token.KindDot)
-		p.termKind(parsetree.KindTableOrIndexName, token.KindIdentifier)
+		p.termKindReq(parsetree.KindSchemaName, token.KindIdentifier)
+		p.termReq(token.KindDot)
+		p.termKindReq(parsetree.KindTableOrIndexName, token.KindIdentifier)
 	} else {
-		p.termKind(parsetree.KindSchemaIndexOrTableName, token.KindIdentifier)
+		p.termKindReq(parsetree.KindSchemaIndexOrTableName, token.KindIdentifier)
 	}
 }
 
@@ -515,15 +474,11 @@ func (p *Parser) attach() {
 	p.pushChild(parsetree.KindAttach)
 	defer p.popTree()
 
-	p.term(token.KindAttach)
-
-	if p.is(token.KindDatabase) {
-		p.term(token.KindDatabase)
-	}
-
+	p.termReq(token.KindAttach)
+	p.term(token.KindDatabase)
 	p.expression()
-	p.term(token.KindAs)
-	p.termKind(parsetree.KindSchemaName, token.KindIdentifier)
+	p.termReq(token.KindAs)
+	p.termKindReq(parsetree.KindSchemaName, token.KindIdentifier)
 }
 
 // begin parses a begin statement.
@@ -531,19 +486,9 @@ func (p *Parser) begin() {
 	p.pushChild(parsetree.KindBegin)
 	defer p.popTree()
 
-	p.term(token.KindBegin)
-
-	if p.is(token.KindDeferred) {
-		p.term(token.KindDeferred)
-	} else if p.is(token.KindImmediate) {
-		p.term(token.KindImmediate)
-	} else if p.is(token.KindExclusive) {
-		p.term(token.KindExclusive)
-	}
-
-	if p.is(token.KindTransaction) {
-		p.term(token.KindTransaction)
-	}
+	p.termReq(token.KindBegin)
+	p.term(token.KindDeferred, token.KindImmediate, token.KindExclusive)
+	p.term(token.KindTransaction)
 }
 
 // commit parses a commit statement.
@@ -551,11 +496,8 @@ func (p *Parser) commit() {
 	p.pushChild(parsetree.KindCommit)
 	defer p.popTree()
 
-	p.term(token.KindCommit, token.KindEnd)
-
-	if p.is(token.KindTransaction) {
-		p.term()
-	}
+	p.termReq(token.KindCommit, token.KindEnd)
+	p.term(token.KindTransaction)
 }
 
 // rollback parses a rollback statement.
@@ -563,21 +505,13 @@ func (p *Parser) rollback() {
 	p.pushChild(parsetree.KindRollback)
 	defer p.popTree()
 
-	p.term(token.KindRollback)
+	p.termReq(token.KindRollback)
+	p.term(token.KindTransaction)
 
-	if p.is(token.KindTransaction) {
-		p.term()
+	if p.term(token.KindTo) {
+		p.term(token.KindSavepoint)
+		p.termKindReq(parsetree.KindSavepointName, token.KindIdentifier)
 	}
-
-	if !p.is(token.KindTo) {
-		return
-	}
-
-	p.term(token.KindTo)
-	if p.is(token.KindSavepoint) {
-		p.term()
-	}
-	p.termKind(parsetree.KindSavepointName, token.KindIdentifier)
 }
 
 func (p *Parser) create() {
@@ -607,35 +541,29 @@ func (p *Parser) createIndex() {
 	p.pushChild(parsetree.KindCreateIndex)
 	defer p.popTree()
 
-	p.term(token.KindCreate)
+	p.termReq(token.KindCreate)
+	p.term(token.KindUnique)
+	p.termReq(token.KindIndex)
 
-	if p.is(token.KindUnique) {
-		p.term()
-	}
-
-	p.term(token.KindIndex)
-
-	if p.is(token.KindIf) {
-		p.term()
-		p.term(token.KindNot)
-		p.term(token.KindExists)
+	if p.term(token.KindIf) {
+		p.termReq(token.KindNot)
+		p.termReq(token.KindExists)
 	}
 
 	if p.isSeq(token.KindIdentifier, token.KindDot) {
 		p.termKind(parsetree.KindSchemaName, token.KindIdentifier)
-		p.term(token.KindDot)
+		p.termReq(token.KindDot)
 	}
-	p.termKind(parsetree.KindIndexName, token.KindIdentifier)
+	p.termKindReq(parsetree.KindIndexName, token.KindIdentifier)
 
-	p.term(token.KindOn)
-	p.termKind(parsetree.KindTableName, token.KindIdentifier)
+	p.termReq(token.KindOn)
+	p.termKindReq(parsetree.KindTableName, token.KindIdentifier)
 
-	p.term(token.KindLeftParen)
+	p.termReq(token.KindLeftParen)
 	p.indexedColumnExprList()
-	p.term(token.KindRightParen)
+	p.termReq(token.KindRightParen)
 
-	if p.is(token.KindWhere) {
-		p.term()
+	if p.term(token.KindWhere) {
 		p.expression()
 	}
 }
@@ -645,8 +573,7 @@ func (p *Parser) indexedColumnList() {
 	defer p.popTree()
 
 	p.indexedColumn()
-	for p.is(token.KindComma) {
-		p.term()
+	for p.term(token.KindComma) {
 		p.indexedColumn()
 	}
 }
@@ -656,16 +583,13 @@ func (p *Parser) indexedColumn() {
 	p.pushChild(parsetree.KindIndexedColumn)
 	defer p.popTree()
 
-	p.termKind(parsetree.KindColumnName, token.KindIdentifier)
+	p.termKindReq(parsetree.KindColumnName, token.KindIdentifier)
 
-	if p.is(token.KindCollate) {
-		p.term()
+	if p.term(token.KindCollate) {
 		p.termKind(parsetree.KindCollationName, token.KindIdentifier)
 	}
 
-	if p.isAnyOf(token.KindAsc, token.KindDesc) {
-		p.term()
-	}
+	p.term(token.KindAsc, token.KindDesc)
 }
 
 func (p *Parser) indexedColumnExprList() {
@@ -673,8 +597,7 @@ func (p *Parser) indexedColumnExprList() {
 	defer p.popTree()
 
 	p.indexedColumnExpr()
-	for p.is(token.KindComma) {
-		p.term()
+	for p.term(token.KindComma) {
 		p.indexedColumnExpr()
 	}
 }
@@ -685,10 +608,7 @@ func (p *Parser) indexedColumnExpr() {
 
 	// the collate part is handled by the expression parser
 	p.expression()
-
-	if p.isAnyOf(token.KindAsc, token.KindDesc) {
-		p.term()
-	}
+	p.term(token.KindAsc, token.KindDesc)
 }
 
 // createTable parses a create table statement.
@@ -696,29 +616,24 @@ func (p *Parser) createTable() {
 	p.pushChild(parsetree.KindCreateTable)
 	defer p.popTree()
 
-	p.term(token.KindCreate)
+	p.termReq(token.KindCreate)
+	p.term(token.KindTemp, token.KindTemporary)
+	p.termReq(token.KindTable)
 
-	if p.isAnyOf(token.KindTemp, token.KindTemporary) {
-		p.term()
-	}
-
-	p.term(token.KindTable)
-
-	if p.is(token.KindIf) {
-		p.term()
-		p.term(token.KindNot)
-		p.term(token.KindExists)
+	if p.term(token.KindIf) {
+		p.termReq(token.KindNot)
+		p.termReq(token.KindExists)
 	}
 
 	if p.isSeq(token.KindIdentifier, token.KindDot) {
 		p.termKind(parsetree.KindSchemaName, token.KindIdentifier)
-		p.term(token.KindDot)
+		p.termReq(token.KindDot)
 	} else if p.isSeq(token.KindTemp, token.KindDot) {
 		p.termKind(parsetree.KindSchemaName, token.KindTemp)
-		p.term(token.KindDot)
+		p.termReq(token.KindDot)
 	}
 
-	p.termKind(parsetree.KindTableName, token.KindIdentifier)
+	p.termKindReq(parsetree.KindTableName, token.KindIdentifier)
 
 	switch p.token(token.KindLeftParen, token.KindAs) {
 	case token.KindLeftParen:
@@ -729,20 +644,19 @@ func (p *Parser) createTable() {
 }
 
 func (p *Parser) createTableColumns() {
-	p.term(token.KindLeftParen)
+	p.termReq(token.KindLeftParen)
 	p.columnDefinitionList()
 
-	if p.is(token.KindComma) {
-		p.term()
+	if p.term(token.KindComma) {
 		p.tableConstraintList()
 	}
 
-	p.term(token.KindRightParen)
+	p.termReq(token.KindRightParen)
 	p.tableOptions()
 }
 
 func (p *Parser) createTableSelect() {
-	p.term(token.KindAs)
+	p.termReq(token.KindAs)
 	p.selectStatement(p.withClause())
 }
 
@@ -752,8 +666,7 @@ func (p *Parser) tableConstraintList() {
 	defer p.popTree()
 
 	p.tableConstraint()
-	for p.is(token.KindComma) {
-		p.term()
+	for p.term(token.KindComma) {
 		p.tableConstraint()
 	}
 }
@@ -763,9 +676,8 @@ func (p *Parser) tableConstraint() {
 	p.pushChild(parsetree.KindTableConstraint)
 	defer p.popTree()
 
-	if p.is(token.KindConstraint) {
-		p.term()
-		p.termKind(parsetree.KindConstraintName, token.KindIdentifier)
+	if p.term(token.KindConstraint) {
+		p.termKindReq(parsetree.KindConstraintName, token.KindIdentifier)
 	}
 
 	switch p.token(token.KindPrimary, token.KindUnique, token.KindCheck, token.KindForeign) {
@@ -785,11 +697,11 @@ func (p *Parser) primaryKeyTableConstraint() {
 	p.pushChild(parsetree.KindPrimaryKeyTableConstraint)
 	defer p.popTree()
 
-	p.term(token.KindPrimary)
-	p.term(token.KindKey)
-	p.term(token.KindLeftParen)
+	p.termReq(token.KindPrimary)
+	p.termReq(token.KindKey)
+	p.termReq(token.KindLeftParen)
 	p.indexedColumnList()
-	p.term(token.KindRightParen)
+	p.termReq(token.KindRightParen)
 	p.conflictClause()
 }
 
@@ -798,10 +710,10 @@ func (p *Parser) uniqueTableConstraint() {
 	p.pushChild(parsetree.KindUniqueTableConstraint)
 	defer p.popTree()
 
-	p.term(token.KindUnique)
-	p.term(token.KindLeftParen)
+	p.termReq(token.KindUnique)
+	p.termReq(token.KindLeftParen)
 	p.indexedColumnList()
-	p.term(token.KindRightParen)
+	p.termReq(token.KindRightParen)
 	p.conflictClause()
 }
 
@@ -810,10 +722,10 @@ func (p *Parser) checkTableConstraint() {
 	p.pushChild(parsetree.KindCheckTableConstraint)
 	defer p.popTree()
 
-	p.term(token.KindCheck)
-	p.term(token.KindLeftParen)
+	p.termReq(token.KindCheck)
+	p.termReq(token.KindLeftParen)
 	p.expression()
-	p.term(token.KindRightParen)
+	p.termReq(token.KindRightParen)
 }
 
 // foreignKeyTableConstraint parses a foreign key table constraint clause.
@@ -821,11 +733,11 @@ func (p *Parser) foreignKeyTableConstraint() {
 	p.pushChild(parsetree.KindForeignKeyTableConstraint)
 	defer p.popTree()
 
-	p.term(token.KindForeign)
-	p.term(token.KindKey)
-	p.term(token.KindLeftParen)
+	p.termReq(token.KindForeign)
+	p.termReq(token.KindKey)
+	p.termReq(token.KindLeftParen)
 	p.columnNameList()
-	p.term(token.KindRightParen)
+	p.termReq(token.KindRightParen)
 	p.foreignKeyClause()
 }
 
@@ -839,8 +751,7 @@ func (p *Parser) tableOptions() {
 	defer p.popTree()
 
 	p.tableOption()
-	for p.is(token.KindComma) {
-		p.term()
+	for p.term(token.KindComma) {
 		p.tableOption()
 	}
 }
@@ -853,7 +764,7 @@ func (p *Parser) tableOption() {
 	switch p.token(token.KindWithout, token.KindStrict) {
 	case token.KindWithout:
 		p.term()
-		p.term(token.KindRowId)
+		p.termReq(token.KindRowId)
 	case token.KindStrict:
 		p.term()
 	}
@@ -864,10 +775,9 @@ func (p *Parser) columnNameList() {
 	p.pushChild(parsetree.KindCommaList)
 	defer p.popTree()
 
-	p.termKind(parsetree.KindColumnName, token.KindIdentifier)
-	for p.is(token.KindComma) {
-		p.term()
-		p.termKind(parsetree.KindColumnName, token.KindIdentifier)
+	p.termKindReq(parsetree.KindColumnName, token.KindIdentifier)
+	for p.term(token.KindComma) {
+		p.termKindReq(parsetree.KindColumnName, token.KindIdentifier)
 	}
 }
 
@@ -876,29 +786,26 @@ func (p *Parser) createTrigger() {
 	p.pushChild(parsetree.KindCreateTrigger)
 	defer p.popTree()
 
-	p.term(token.KindCreate)
-	if p.isAnyOf(token.KindTemp, token.KindTemporary) {
-		p.term()
-	}
-	p.term(token.KindTrigger)
+	p.termReq(token.KindCreate)
+	p.term(token.KindTemp, token.KindTemporary)
+	p.termReq(token.KindTrigger)
 
-	if p.is(token.KindIf) {
-		p.term()
-		p.term(token.KindNot)
-		p.term(token.KindExists)
+	if p.term(token.KindIf) {
+		p.termReq(token.KindNot)
+		p.termReq(token.KindExists)
 	}
 
 	if p.isAnyOf(token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
 		p.termKind(parsetree.KindSchemaName)
-		p.term(token.KindDot)
+		p.termReq(token.KindDot)
 	}
-	p.termKind(parsetree.KindTriggerName, token.KindIdentifier)
+	p.termKindReq(parsetree.KindTriggerName, token.KindIdentifier)
 
 	if p.isAnyOf(token.KindBefore, token.KindAfter) {
 		p.term()
 	} else if p.is(token.KindInstead) {
 		p.term()
-		p.term(token.KindOf)
+		p.termReq(token.KindOf)
 	}
 
 	switch p.token(token.KindDelete, token.KindInsert, token.KindUpdate) {
@@ -906,23 +813,20 @@ func (p *Parser) createTrigger() {
 		p.term()
 	case token.KindUpdate:
 		p.term()
-		if p.is(token.KindOf) {
-			p.term()
+		if p.term(token.KindOf) {
 			p.columnNameList()
 		}
 	}
 
-	p.term(token.KindOn)
-	p.termKind(parsetree.KindTableName, token.KindIdentifier)
+	p.termReq(token.KindOn)
+	p.termKindReq(parsetree.KindTableName, token.KindIdentifier)
 
-	if p.is(token.KindFor) {
-		p.term()
-		p.term(token.KindEach)
-		p.term(token.KindRow)
+	if p.term(token.KindFor) {
+		p.termReq(token.KindEach)
+		p.termReq(token.KindRow)
 	}
 
-	if p.is(token.KindWhen) {
-		p.term()
+	if p.term(token.KindWhen) {
 		p.expression()
 	}
 
@@ -934,7 +838,7 @@ func (p *Parser) triggerBody() {
 	p.pushChild(parsetree.KindTriggerBody)
 	defer p.popTree()
 
-	p.term(token.KindBegin)
+	p.termReq(token.KindBegin)
 
 	for {
 		withClause := p.withClause()
@@ -949,14 +853,14 @@ func (p *Parser) triggerBody() {
 			p.update(withClause)
 		}
 
-		p.term(token.KindSemicolon)
+		p.termReq(token.KindSemicolon)
 
 		if p.is(token.KindEnd) {
 			break
 		}
 	}
 
-	p.term(token.KindEnd)
+	p.termReq(token.KindEnd)
 }
 
 // createView parses a create view statement.
@@ -964,31 +868,27 @@ func (p *Parser) createView() {
 	p.pushChild(parsetree.KindCreateView)
 	defer p.popTree()
 
-	p.term(token.KindCreate)
-	if p.isAnyOf(token.KindTemp, token.KindTemporary) {
-		p.term()
-	}
-	p.term(token.KindView)
+	p.termReq(token.KindCreate)
+	p.term(token.KindTemp, token.KindTemporary)
+	p.termReq(token.KindView)
 
-	if p.is(token.KindIf) {
-		p.term()
-		p.term(token.KindNot)
-		p.term(token.KindExists)
+	if p.term(token.KindIf) {
+		p.termReq(token.KindNot)
+		p.termReq(token.KindExists)
 	}
 
 	if p.isAnyOf(token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
 		p.termKind(parsetree.KindSchemaName)
-		p.term(token.KindDot)
+		p.termReq(token.KindDot)
 	}
-	p.termKind(parsetree.KindViewName, token.KindIdentifier)
+	p.termKindReq(parsetree.KindViewName, token.KindIdentifier)
 
-	if p.is(token.KindLeftParen) {
-		p.term()
+	if p.term(token.KindLeftParen) {
 		p.columnNameList()
-		p.term(token.KindRightParen)
+		p.termReq(token.KindRightParen)
 	}
 
-	p.term(token.KindAs)
+	p.termReq(token.KindAs)
 	p.selectStatement(p.withClause())
 }
 
@@ -997,29 +897,27 @@ func (p *Parser) createVirtualTable() {
 	p.pushChild(parsetree.KindCreateVirtualTable)
 	defer p.popTree()
 
-	p.term(token.KindCreate)
-	p.term(token.KindVirtual)
-	p.term(token.KindTable)
+	p.termReq(token.KindCreate)
+	p.termReq(token.KindVirtual)
+	p.termReq(token.KindTable)
 
-	if p.is(token.KindIf) {
-		p.term()
-		p.term(token.KindNot)
-		p.term(token.KindExists)
+	if p.term(token.KindIf) {
+		p.termReq(token.KindNot)
+		p.termReq(token.KindExists)
 	}
 
 	if p.isAnyOf(token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
 		p.termKind(parsetree.KindSchemaName)
-		p.term(token.KindDot)
+		p.termReq(token.KindDot)
 	}
-	p.termKind(parsetree.KindTableName, token.KindIdentifier)
+	p.termKindReq(parsetree.KindTableName, token.KindIdentifier)
 
-	p.term(token.KindUsing)
-	p.termKind(parsetree.KindModuleName, token.KindIdentifier)
+	p.termReq(token.KindUsing)
+	p.termKindReq(parsetree.KindModuleName, token.KindIdentifier)
 
-	if p.is(token.KindLeftParen) {
-		p.term()
+	if p.term(token.KindLeftParen) {
 		p.moduleArgumentList()
-		p.term(token.KindRightParen)
+		p.termReq(token.KindRightParen)
 	}
 }
 
@@ -1029,8 +927,7 @@ func (p *Parser) moduleArgumentList() {
 	defer p.popTree()
 
 	p.moduleArgument()
-	for p.is(token.KindComma) {
-		p.term()
+	for p.term(token.KindComma) {
 		p.moduleArgument()
 	}
 }
@@ -1042,11 +939,10 @@ func (p *Parser) moduleArgument() {
 
 	var found bool
 	for {
-		if p.is(token.KindLeftParen) {
+		if p.term(token.KindLeftParen) {
 			found = true
-			p.term()
 			p.moduleArgumentInner()
-			p.term(token.KindRightParen)
+			p.termReq(token.KindRightParen)
 		} else if p.isAnyOf(token.KindComma, token.KindRightParen) {
 			if found {
 				break
@@ -1057,7 +953,7 @@ func (p *Parser) moduleArgument() {
 			p.errorUnexpected()
 		} else {
 			found = true
-			p.term()
+			p.termReq()
 		}
 	}
 }
@@ -1065,10 +961,9 @@ func (p *Parser) moduleArgument() {
 // moduleArgumentInner parses a part of a module argument. The part is delimited by parenthesis.
 func (p *Parser) moduleArgumentInner() {
 	for {
-		if p.is(token.KindLeftParen) {
-			p.term()
+		if p.term(token.KindLeftParen) {
 			p.moduleArgumentInner()
-			p.term(token.KindRightParen)
+			p.termReq(token.KindRightParen)
 		} else if p.is(token.KindRightParen) {
 			break
 		} else if p.is(token.KindEOF) {
@@ -1092,8 +987,8 @@ func (p *Parser) delete(withClause parsetree.NonTerminal) {
 		p.addChild(withClause)
 	}
 
-	p.term(token.KindDelete)
-	p.term(token.KindFrom)
+	p.termReq(token.KindDelete)
+	p.termReq(token.KindFrom)
 	p.qualifiedTableName()
 	p.whereClause()
 	p.returningClause()
@@ -1109,10 +1004,8 @@ func (p *Parser) withClause() parsetree.NonTerminal {
 
 	p.pushTreeKind(parsetree.KindWithClause)
 
-	p.term(token.KindWith)
-	if p.is(token.KindRecursive) {
-		p.term()
-	}
+	p.termReq(token.KindWith)
+	p.term(token.KindRecursive)
 	p.cteList()
 
 	return p.popTree()
@@ -1124,8 +1017,7 @@ func (p *Parser) cteList() {
 	defer p.popTree()
 
 	p.cte()
-	for p.is(token.KindComma) {
-		p.term()
+	for p.term(token.KindComma) {
 		p.cte()
 	}
 }
@@ -1135,25 +1027,23 @@ func (p *Parser) cte() {
 	p.pushChild(parsetree.KindCTE)
 	defer p.popTree()
 
-	p.termKind(parsetree.KindTableName, token.KindIdentifier)
+	p.termKindReq(parsetree.KindTableName, token.KindIdentifier)
 
-	if p.is(token.KindLeftParen) {
-		p.term()
+	if p.term(token.KindLeftParen) {
 		p.columnNameList()
-		p.term(token.KindRightParen)
+		p.termReq(token.KindRightParen)
 	}
 
-	p.term(token.KindAs)
-	if p.is(token.KindNot) {
-		p.term()
+	p.termReq(token.KindAs)
+	if p.term(token.KindNot) {
+		p.termReq(token.KindMaterialized)
+	} else {
 		p.term(token.KindMaterialized)
-	} else if p.is(token.KindMaterialized) {
-		p.term()
 	}
 
-	p.term(token.KindLeftParen)
+	p.termReq(token.KindLeftParen)
 	p.selectStatement(p.withClause())
-	p.term(token.KindRightParen)
+	p.termReq(token.KindRightParen)
 }
 
 // qualifiedTableName parses a qualified table name.
@@ -1163,22 +1053,19 @@ func (p *Parser) qualifiedTableName() {
 
 	if p.isAnyOf(token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
 		p.termKind(parsetree.KindSchemaName)
-		p.term(token.KindDot)
+		p.termReq(token.KindDot)
 	}
-	p.termKind(parsetree.KindTableName, token.KindIdentifier)
+	p.termKindReq(parsetree.KindTableName, token.KindIdentifier)
 
-	if p.is(token.KindAs) {
-		p.term()
-		p.termKind(parsetree.KindTableAlias, token.KindIdentifier)
+	if p.term(token.KindAs) {
+		p.termKindReq(parsetree.KindTableAlias, token.KindIdentifier)
 	}
 
-	if p.is(token.KindIndexed) {
-		p.term()
-		p.term(token.KindBy)
-		p.termKind(parsetree.KindIndexName, token.KindIdentifier)
-	} else if p.is(token.KindNot) {
-		p.term()
-		p.term(token.KindIndexed)
+	if p.term(token.KindIndexed) {
+		p.termReq(token.KindBy)
+		p.termKindReq(parsetree.KindIndexName, token.KindIdentifier)
+	} else if p.term(token.KindNot) {
+		p.termReq(token.KindIndexed)
 	}
 }
 
@@ -1191,7 +1078,7 @@ func (p *Parser) returningClause() {
 	p.pushChild(parsetree.KindReturningClause)
 	defer p.popTree()
 
-	p.term(token.KindReturning)
+	p.termReq(token.KindReturning)
 	p.returningItemList()
 }
 
@@ -1201,8 +1088,7 @@ func (p *Parser) returningItemList() {
 	defer p.popTree()
 
 	p.returningItem()
-	for p.is(token.KindComma) {
-		p.term()
+	for p.term(token.KindComma) {
 		p.returningItem()
 	}
 }
@@ -1214,11 +1100,10 @@ func (p *Parser) returningItem() {
 
 	if p.isStartOfExpression() {
 		p.expression()
-		if p.is(token.KindAs) {
-			p.term()
+		if p.term(token.KindAs) {
+			p.termKindReq(parsetree.KindColumnAlias, token.KindIdentifier)
+		} else {
 			p.termKind(parsetree.KindColumnAlias, token.KindIdentifier)
-		} else if p.is(token.KindIdentifier) {
-			p.termKind(parsetree.KindColumnAlias)
 		}
 	} else if p.is(token.KindAsterisk) {
 		p.term()
@@ -1236,7 +1121,7 @@ func (p *Parser) whereClause() {
 	p.pushChild(parsetree.KindWhereClause)
 	defer p.popTree()
 
-	p.term(token.KindWhere)
+	p.termReq(token.KindWhere)
 	p.expression()
 }
 
@@ -1245,11 +1130,9 @@ func (p *Parser) detach() {
 	p.pushChild(parsetree.KindDetach)
 	defer p.popTree()
 
-	p.term(token.KindDetach)
-	if p.is(token.KindDatabase) {
-		p.term()
-	}
-	p.termKind(parsetree.KindSchemaName, token.KindIdentifier, token.KindTemp)
+	p.termReq(token.KindDetach)
+	p.term(token.KindDatabase)
+	p.termKindReq(parsetree.KindSchemaName, token.KindIdentifier, token.KindTemp)
 }
 
 func (p *Parser) drop() {
@@ -1270,19 +1153,18 @@ func (p *Parser) dropIndex() {
 	p.pushChild(parsetree.KindDropIndex)
 	defer p.popTree()
 
-	p.term(token.KindDrop)
-	p.term(token.KindIndex)
+	p.termReq(token.KindDrop)
+	p.termReq(token.KindIndex)
 
-	if p.is(token.KindIf) {
-		p.term()
-		p.term(token.KindExists)
+	if p.term(token.KindIf) {
+		p.termReq(token.KindExists)
 	}
 
 	if p.isAnyOf(token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
 		p.termKind(parsetree.KindSchemaName)
-		p.term(token.KindDot)
+		p.termReq(token.KindDot)
 	}
-	p.termKind(parsetree.KindIndexName, token.KindIdentifier)
+	p.termKindReq(parsetree.KindIndexName, token.KindIdentifier)
 }
 
 // dropTable parses a drop table statement.
@@ -1290,19 +1172,18 @@ func (p *Parser) dropTable() {
 	p.pushChild(parsetree.KindDropTable)
 	defer p.popTree()
 
-	p.term(token.KindDrop)
-	p.term(token.KindTable)
+	p.termReq(token.KindDrop)
+	p.termReq(token.KindTable)
 
-	if p.is(token.KindIf) {
-		p.term()
-		p.term(token.KindExists)
+	if p.term(token.KindIf) {
+		p.termReq(token.KindExists)
 	}
 
 	if p.isAnyOf(token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
 		p.termKind(parsetree.KindSchemaName)
-		p.term(token.KindDot)
+		p.termReq(token.KindDot)
 	}
-	p.termKind(parsetree.KindTableName, token.KindIdentifier)
+	p.termKindReq(parsetree.KindTableName, token.KindIdentifier)
 }
 
 // dropTrigger parses a drop trigger statement.
@@ -1310,19 +1191,18 @@ func (p *Parser) dropTrigger() {
 	p.pushChild(parsetree.KindDropTrigger)
 	defer p.popTree()
 
-	p.term(token.KindDrop)
-	p.term(token.KindTrigger)
+	p.termReq(token.KindDrop)
+	p.termReq(token.KindTrigger)
 
-	if p.is(token.KindIf) {
-		p.term()
-		p.term(token.KindExists)
+	if p.term(token.KindIf) {
+		p.termReq(token.KindExists)
 	}
 
 	if p.isAnyOf(token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
 		p.termKind(parsetree.KindSchemaName)
-		p.term(token.KindDot)
+		p.termReq(token.KindDot)
 	}
-	p.termKind(parsetree.KindTriggerName, token.KindIdentifier)
+	p.termKindReq(parsetree.KindTriggerName, token.KindIdentifier)
 }
 
 // dropView parses a drop view statement.
@@ -1330,19 +1210,18 @@ func (p *Parser) dropView() {
 	p.pushChild(parsetree.KindDropView)
 	defer p.popTree()
 
-	p.term(token.KindDrop)
-	p.term(token.KindView)
+	p.termReq(token.KindDrop)
+	p.termReq(token.KindView)
 
-	if p.is(token.KindIf) {
-		p.term()
-		p.term(token.KindExists)
+	if p.term(token.KindIf) {
+		p.termReq(token.KindExists)
 	}
 
 	if p.isAnyOf(token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
 		p.termKind(parsetree.KindSchemaName)
-		p.term(token.KindDot)
+		p.termReq(token.KindDot)
 	}
-	p.termKind(parsetree.KindViewName, token.KindIdentifier)
+	p.termKindReq(parsetree.KindViewName, token.KindIdentifier)
 }
 
 func (p *Parser) expressionList() {
@@ -1350,8 +1229,7 @@ func (p *Parser) expressionList() {
 	defer p.popTree()
 
 	p.expression()
-	for p.is(token.KindComma) {
-		p.term()
+	for p.term(token.KindComma) {
 		p.expression()
 	}
 }
@@ -1377,7 +1255,7 @@ func (p *Parser) expression1() parsetree.Construction {
 		p.pushTreeKind(parsetree.KindOr)
 		p.addChild(exp)
 
-		p.term(token.KindOr)
+		p.termReq(token.KindOr)
 
 		p.addChild(p.expression2())
 	}
@@ -1394,7 +1272,7 @@ func (p *Parser) expression2() parsetree.Construction {
 		p.pushTreeKind(parsetree.KindAnd)
 		p.addChild(exp)
 
-		p.term(token.KindAnd)
+		p.termReq(token.KindAnd)
 
 		p.addChild(p.expression3())
 	}
@@ -1417,7 +1295,7 @@ func (p *Parser) isStartOfExpression3WithNot() bool {
 
 func (p *Parser) expression3WithNot() parsetree.Construction {
 	p.pushTreeKind(parsetree.KindNot)
-	p.term(token.KindNot)
+	p.termReq(token.KindNot)
 	p.addChild(p.expression3())
 	return p.popConstr()
 }
@@ -1426,8 +1304,7 @@ func (p *Parser) expression4List() parsetree.NonTerminal {
 	p.pushTreeKind(parsetree.KindCommaList)
 
 	p.addChild(p.expression4())
-	for p.is(token.KindComma) {
-		p.term()
+	for p.term(token.KindComma) {
 		p.addChild(p.expression4())
 	}
 
@@ -1493,7 +1370,7 @@ func (p *Parser) equal() {
 	t := p.popConstr()
 	p.pushTreeKind(parsetree.KindEqual)
 	p.addChild(t)
-	p.term(token.KindEqual, token.KindEqualEqual)
+	p.termReq(token.KindEqual, token.KindEqualEqual)
 
 	if p.isStartOfExpression3WithNot() {
 		p.addChild(p.expression3WithNot())
@@ -1506,7 +1383,7 @@ func (p *Parser) notEqual() {
 	t := p.popConstr()
 	p.pushTreeKind(parsetree.KindNotEqual)
 	p.addChild(t)
-	p.term(token.KindLessThanGreaterThan, token.KindExclamationEqual)
+	p.termReq(token.KindLessThanGreaterThan, token.KindExclamationEqual)
 
 	if p.isStartOfExpression3WithNot() {
 		p.addChild(p.expression3WithNot())
@@ -1533,8 +1410,8 @@ func (p *Parser) parseIsNot() {
 	p.pushTreeKind(parsetree.KindIsNot)
 	p.addChild(t)
 
-	p.term(token.KindIs)
-	p.term(token.KindNot)
+	p.termReq(token.KindIs)
+	p.termReq(token.KindNot)
 
 	if p.isStartOfExpression3WithNot() {
 		p.addChild(p.expression3WithNot())
@@ -1548,10 +1425,10 @@ func (p *Parser) parseIsNotDistinct() {
 	p.pushTreeKind(parsetree.KindIsNotDistinctFrom)
 	p.addChild(t)
 
-	p.term(token.KindIs)
-	p.term(token.KindNot)
-	p.term(token.KindDistinct)
-	p.term(token.KindFrom)
+	p.termReq(token.KindIs)
+	p.termReq(token.KindNot)
+	p.termReq(token.KindDistinct)
+	p.termReq(token.KindFrom)
 
 	if p.isStartOfExpression3WithNot() {
 		p.addChild(p.expression3WithNot())
@@ -1565,9 +1442,9 @@ func (p *Parser) parseIsDistinct() {
 	p.pushTreeKind(parsetree.KindIsDistinctFrom)
 	p.addChild(t)
 
-	p.term(token.KindIs)
-	p.term(token.KindDistinct)
-	p.term(token.KindFrom)
+	p.termReq(token.KindIs)
+	p.termReq(token.KindDistinct)
+	p.termReq(token.KindFrom)
 
 	if p.isStartOfExpression3WithNot() {
 		p.addChild(p.expression3WithNot())
@@ -1581,7 +1458,7 @@ func (p *Parser) parseIs() {
 	p.pushTreeKind(parsetree.KindIs)
 	p.addChild(t)
 
-	p.term(token.KindIs)
+	p.termReq(token.KindIs)
 	p.addChild(p.expression5())
 }
 
@@ -1595,9 +1472,9 @@ func (p *Parser) between() {
 }
 
 func (p *Parser) addBetween() {
-	p.term(token.KindBetween)
+	p.termReq(token.KindBetween)
 	p.addChild(p.expression3())
-	p.term(token.KindAnd)
+	p.termReq(token.KindAnd)
 	p.addChild(p.expression3())
 }
 
@@ -1607,7 +1484,7 @@ func (p *Parser) notBetween() {
 	p.pushTreeKind(parsetree.KindNotBetween)
 	p.addChild(t)
 
-	p.term(token.KindNot)
+	p.termReq(token.KindNot)
 	p.addBetween()
 }
 
@@ -1623,33 +1500,31 @@ func (p *Parser) in() {
 func (p *Parser) addIn() {
 	p.term(token.KindIn)
 
-	if p.is(token.KindLeftParen) {
-		p.term()
-
+	if p.term(token.KindLeftParen) {
 		if p.isAnyOf(token.KindWith, token.KindSelect) {
 			p.selectStatement(p.withClause())
 		} else if p.isStartOfExpression() {
 			p.expressionList()
 		}
 
-		p.term(token.KindRightParen)
+		p.termReq(token.KindRightParen)
 		return
 	}
 
 	if p.isAnyOf(token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
 		p.termKind(parsetree.KindSchemaName)
-		p.term(token.KindDot)
+		p.termReq(token.KindDot)
 	}
 
 	if p.isSeq(token.KindIdentifier, token.KindLeftParen) {
 		p.termKind(parsetree.KindTableFunctionName, token.KindIdentifier)
-		p.term(token.KindLeftParen)
+		p.termReq(token.KindLeftParen)
 		if p.isStartOfExpressionAtLeast4() {
 			p.addChild(p.expression4List())
 		}
-		p.term(token.KindRightParen)
+		p.termReq(token.KindRightParen)
 	} else {
-		p.termKind(parsetree.KindTableName, token.KindIdentifier)
+		p.termKindReq(parsetree.KindTableName, token.KindIdentifier)
 	}
 }
 
@@ -1659,7 +1534,7 @@ func (p *Parser) notIn() {
 	p.pushTreeKind(parsetree.KindNotIn)
 	p.addChild(t)
 
-	p.term(token.KindNot)
+	p.termReq(token.KindNot)
 	p.addIn()
 }
 
@@ -1668,7 +1543,7 @@ func (p *Parser) glob() {
 	p.pushTreeKind(parsetree.KindGlob)
 	p.addChild(t)
 
-	p.term(token.KindGlob)
+	p.termReq(token.KindGlob)
 
 	if p.isStartOfExpression3WithNot() {
 		p.addChild(p.expression3WithNot())
@@ -1682,8 +1557,8 @@ func (p *Parser) notGlob() {
 	p.pushTreeKind(parsetree.KindNotGlob)
 	p.addChild(t)
 
-	p.term(token.KindNot)
-	p.term(token.KindGlob)
+	p.termReq(token.KindNot)
+	p.termReq(token.KindGlob)
 
 	if p.isStartOfExpression3WithNot() {
 		p.addChild(p.expression3WithNot())
@@ -1697,7 +1572,7 @@ func (p *Parser) regexp() {
 	p.pushTreeKind(parsetree.KindRegexp)
 	p.addChild(t)
 
-	p.term(token.KindRegexp)
+	p.termReq(token.KindRegexp)
 
 	if p.isStartOfExpression3WithNot() {
 		p.addChild(p.expression3WithNot())
@@ -1711,8 +1586,8 @@ func (p *Parser) notRegexp() {
 	p.pushTreeKind(parsetree.KindNotRegexp)
 	p.addChild(t)
 
-	p.term(token.KindNot)
-	p.term(token.KindRegexp)
+	p.termReq(token.KindNot)
+	p.termReq(token.KindRegexp)
 
 	if p.isStartOfExpression3WithNot() {
 		p.addChild(p.expression3WithNot())
@@ -1726,7 +1601,7 @@ func (p *Parser) match() {
 	p.pushTreeKind(parsetree.KindMatch)
 	p.addChild(t)
 
-	p.term(token.KindMatch)
+	p.termReq(token.KindMatch)
 
 	if p.isStartOfExpression3WithNot() {
 		p.addChild(p.expression3WithNot())
@@ -1740,8 +1615,8 @@ func (p *Parser) notMatch() {
 	p.pushTreeKind(parsetree.KindNotMatch)
 	p.addChild(t)
 
-	p.term(token.KindNot)
-	p.term(token.KindMatch)
+	p.termReq(token.KindNot)
+	p.termReq(token.KindMatch)
 
 	if p.isStartOfExpression3WithNot() {
 		p.addChild(p.expression3WithNot())
@@ -1755,24 +1630,7 @@ func (p *Parser) like() {
 	p.pushTreeKind(parsetree.KindLike)
 	p.addChild(t)
 
-	p.term(token.KindLike)
-
-	if p.isStartOfExpression3WithNot() {
-		p.addChild(p.expression3WithNot())
-	} else {
-		p.addChild(p.expression5())
-	}
-
-	// apparently there is an error in the ESCAPE precedence documentation
-	if p.is(token.KindEscape) {
-		p.term()
-
-		if p.isStartOfExpression3WithNot() {
-			p.addChild(p.expression3WithNot())
-		} else {
-			p.addChild(p.expression5())
-		}
-	}
+	p.addLike()
 }
 
 func (p *Parser) notLike() {
@@ -1780,8 +1638,12 @@ func (p *Parser) notLike() {
 	p.pushTreeKind(parsetree.KindNotLike)
 	p.addChild(t)
 
-	p.term(token.KindNot)
-	p.term(token.KindLike)
+	p.termReq(token.KindNot)
+	p.addLike()
+}
+
+func (p *Parser) addLike() {
+	p.termReq(token.KindLike)
 
 	if p.isStartOfExpression3WithNot() {
 		p.addChild(p.expression3WithNot())
@@ -1790,9 +1652,7 @@ func (p *Parser) notLike() {
 	}
 
 	// apparently there is an error in the ESCAPE precedence documentation
-	if p.is(token.KindEscape) {
-		p.term()
-
+	if p.term(token.KindEscape) {
 		if p.isStartOfExpression3WithNot() {
 			p.addChild(p.expression3WithNot())
 		} else {
@@ -1806,7 +1666,7 @@ func (p *Parser) parseIsnull() {
 	p.pushTreeKind(parsetree.KindIsnull)
 	p.addChild(t)
 
-	p.term(token.KindIsnull)
+	p.termReq(token.KindIsnull)
 }
 
 func (p *Parser) notnull() {
@@ -1814,7 +1674,7 @@ func (p *Parser) notnull() {
 	p.pushTreeKind(parsetree.KindNotnull)
 	p.addChild(t)
 
-	p.term(token.KindNotnull)
+	p.termReq(token.KindNotnull)
 }
 
 func (p *Parser) notNull() {
@@ -1822,8 +1682,8 @@ func (p *Parser) notNull() {
 	p.pushTreeKind(parsetree.KindNotNull)
 	p.addChild(t)
 
-	p.term(token.KindNot)
-	p.term(token.KindNull)
+	p.termReq(token.KindNot)
+	p.termReq(token.KindNull)
 }
 
 // isStartOfExpressionAtLeast4 reports whether p.tok[0] is a start of expression of precedence at least 4.
@@ -1851,7 +1711,7 @@ func (p *Parser) expression5() parsetree.Construction {
 
 		p.addChild(t)
 
-		p.term()
+		p.termReq()
 		p.addChild(p.expression6())
 	}
 }
@@ -1876,7 +1736,7 @@ func (p *Parser) expression6() parsetree.Construction {
 		}
 		p.addChild(t)
 
-		p.term()
+		p.termReq()
 		p.addChild(p.expression7())
 	}
 }
@@ -1895,7 +1755,7 @@ func (p *Parser) expression7() parsetree.Construction {
 		}
 		p.addChild(t)
 
-		p.term()
+		p.termReq()
 		p.addChild(p.expression8())
 	}
 }
@@ -1916,7 +1776,7 @@ func (p *Parser) expression8() parsetree.Construction {
 		}
 		p.addChild(t)
 
-		p.term()
+		p.termReq()
 		p.addChild(p.expression9())
 	}
 }
@@ -1937,7 +1797,7 @@ func (p *Parser) expression9() parsetree.Construction {
 		}
 		p.addChild(t)
 
-		p.term()
+		p.termReq()
 		p.addChild(p.expression10())
 	}
 }
@@ -1954,8 +1814,8 @@ func (p *Parser) expression10() parsetree.Construction {
 	p.pushTreeKind(parsetree.KindCollate)
 	p.addChild(t)
 
-	p.term(token.KindCollate)
-	p.termKind(parsetree.KindCollationName, token.KindIdentifier)
+	p.termReq(token.KindCollate)
+	p.termKindReq(parsetree.KindCollationName, token.KindIdentifier)
 	return p.popConstr()
 }
 
@@ -1973,7 +1833,7 @@ func (p *Parser) expression11() parsetree.Construction {
 	}
 
 	p.pushTreeKind(k)
-	p.term()
+	p.termReq()
 	p.addChild(p.expression11())
 
 	return p.popConstr()
@@ -2058,16 +1918,16 @@ func (p *Parser) columnReference() parsetree.NonTerminal {
 	if p.isAnyOfPos(0, token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) &&
 		p.isAnyOfPos(2, token.KindIdentifier, token.KindTemp) && p.isPos(3, token.KindDot) {
 		p.termKind(parsetree.KindSchemaName, token.KindIdentifier, token.KindTemp)
-		p.term(token.KindDot)
+		p.termReq(token.KindDot)
 		p.termKind(parsetree.KindTableName, token.KindIdentifier, token.KindTemp)
-		p.term(token.KindDot)
-		p.termKind(parsetree.KindColumnName, token.KindIdentifier, token.KindTemp)
+		p.termReq(token.KindDot)
+		p.termKindReq(parsetree.KindColumnName, token.KindIdentifier, token.KindTemp)
 	} else if p.isAnyOfPos(0, token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
 		p.termKind(parsetree.KindTableName, token.KindIdentifier, token.KindTemp)
-		p.term(token.KindDot)
-		p.termKind(parsetree.KindColumnName, token.KindIdentifier, token.KindTemp)
+		p.termReq(token.KindDot)
+		p.termKindReq(parsetree.KindColumnName, token.KindIdentifier, token.KindTemp)
 	} else {
-		p.termKind(parsetree.KindColumnName, token.KindIdentifier, token.KindTemp)
+		p.termKindReq(parsetree.KindColumnName, token.KindIdentifier, token.KindTemp)
 	}
 
 	return p.popTree()
@@ -2077,10 +1937,10 @@ func (p *Parser) columnReference() parsetree.NonTerminal {
 func (p *Parser) functionCall() parsetree.NonTerminal {
 	p.pushTreeKind(parsetree.KindFunctionCall)
 
-	p.termKind(parsetree.KindFunctionName, token.KindIdentifier)
-	p.term(token.KindLeftParen)
+	p.termKindReq(parsetree.KindFunctionName, token.KindIdentifier)
+	p.termReq(token.KindLeftParen)
 	p.functionArguments()
-	p.term(token.KindRightParen)
+	p.termReq(token.KindRightParen)
 	p.filterClause()
 	p.overClause()
 
@@ -2096,14 +1956,11 @@ func (p *Parser) functionArguments() {
 		return
 	}
 
-	if p.is(token.KindAsterisk) {
-		p.term()
+	if p.term(token.KindAsterisk) {
 		return
 	}
 
-	if p.is(token.KindDistinct) {
-		p.term()
-	}
+	p.term(token.KindDistinct)
 	p.expressionList()
 	p.orderByClause()
 }
@@ -2117,8 +1974,8 @@ func (p *Parser) orderByClause() {
 	p.pushChild(parsetree.KindOrderByClause)
 	defer p.popTree()
 
-	p.term(token.KindOrder)
-	p.term(token.KindBy)
+	p.termReq(token.KindOrder)
+	p.termReq(token.KindBy)
 	p.orderingTermList()
 }
 
@@ -2127,8 +1984,7 @@ func (p *Parser) orderingTermList() {
 	defer p.popTree()
 
 	p.orderingTerm()
-	for p.is(token.KindComma) {
-		p.term()
+	for p.term(token.KindComma) {
 		p.orderingTerm()
 	}
 }
@@ -2140,13 +1996,10 @@ func (p *Parser) orderingTerm() {
 
 	p.expression()
 
-	if p.isAnyOf(token.KindAsc, token.KindDesc) {
-		p.term()
-	}
+	p.term(token.KindAsc, token.KindDesc)
 
-	if p.is(token.KindNulls) {
-		p.term()
-		p.term(token.KindFirst, token.KindLast)
+	if p.term(token.KindNulls) {
+		p.termReq(token.KindFirst, token.KindLast)
 	}
 }
 
@@ -2159,11 +2012,11 @@ func (p *Parser) filterClause() {
 	p.pushChild(parsetree.KindFilterClause)
 	defer p.popTree()
 
-	p.term(token.KindFilter)
-	p.term(token.KindLeftParen)
-	p.term(token.KindWhere)
+	p.termReq(token.KindFilter)
+	p.termReq(token.KindLeftParen)
+	p.termReq(token.KindWhere)
 	p.expression()
-	p.term(token.KindRightParen)
+	p.termReq(token.KindRightParen)
 }
 
 // overClause parses a over clause.
@@ -2175,7 +2028,7 @@ func (p *Parser) overClause() {
 	p.pushChild(parsetree.KindOverClause)
 	defer p.popTree()
 
-	p.term(token.KindOver)
+	p.termReq(token.KindOver)
 
 	if p.is(token.KindIdentifier) {
 		p.termKind(parsetree.KindWindowName, token.KindIdentifier)
@@ -2189,17 +2042,14 @@ func (p *Parser) windowDefinition() {
 	p.pushChild(parsetree.KindWindowDefinition)
 	defer p.popTree()
 
-	p.term(token.KindLeftParen)
+	p.termReq(token.KindLeftParen)
 
-	if p.is(token.KindIdentifier) {
-		p.termKind(parsetree.KindWindowName)
-	}
-
+	p.termKind(parsetree.KindWindowName, token.KindIdentifier)
 	p.partitionBy()
 	p.orderByClause()
 	p.frameSpec()
 
-	p.term(token.KindRightParen)
+	p.termReq(token.KindRightParen)
 }
 
 func (p *Parser) partitionBy() {
@@ -2210,8 +2060,8 @@ func (p *Parser) partitionBy() {
 	p.pushChild(parsetree.KindPartitionBy)
 	defer p.popTree()
 
-	p.term(token.KindPartition)
-	p.term(token.KindBy)
+	p.termReq(token.KindPartition)
+	p.termReq(token.KindBy)
 	p.expressionList()
 }
 
@@ -2224,37 +2074,35 @@ func (p *Parser) frameSpec() {
 	p.pushChild(parsetree.KindFrameSpec)
 	defer p.popTree()
 
-	p.term(token.KindRange, token.KindRows, token.KindGroups)
+	p.termReq(token.KindRange, token.KindRows, token.KindGroups)
 
 	if p.is(token.KindBetween) {
 		p.frameSpecBetween()
 	} else if p.is(token.KindUnbounded) {
 		p.term()
-		p.term(token.KindPreceding)
+		p.termReq(token.KindPreceding)
 	} else if p.is(token.KindCurrent) {
 		p.term()
-		p.term(token.KindRow)
+		p.termReq(token.KindRow)
 	} else if p.isStartOfExpression() {
 		p.expression()
-		p.term(token.KindPreceding)
+		p.termReq(token.KindPreceding)
 	} else {
 		p.errorUnexpected()
 	}
 
-	if p.is(token.KindExclude) {
-		p.term()
-
+	if p.term(token.KindExclude) {
 		switch p.token(token.KindNo, token.KindCurrent, token.KindGroup, token.KindTies) {
 		case token.KindNo:
-			p.term()
-			p.term(token.KindOthers)
+			p.termReq()
+			p.termReq(token.KindOthers)
 		case token.KindCurrent:
-			p.term()
-			p.term(token.KindRow)
+			p.termReq()
+			p.termReq(token.KindRow)
 		case token.KindGroup:
-			p.term()
+			p.termReq()
 		default: //token.KindTies
-			p.term()
+			p.termReq()
 		}
 	}
 }
@@ -2264,38 +2112,38 @@ func (p *Parser) frameSpecBetween() {
 	p.pushChild(parsetree.KindFrameSpecBetween)
 	defer p.popTree()
 
-	p.term(token.KindBetween)
+	p.termReq(token.KindBetween)
 
 	if p.is(token.KindUnbounded) {
 		p.term()
-		p.term(token.KindPreceding)
+		p.termReq(token.KindPreceding)
 	} else if p.is(token.KindCurrent) {
 		p.term()
-		p.term(token.KindRow)
+		p.termReq(token.KindRow)
 	} else if p.isStartOfExpressionAtLeast4() {
 		p.pushTreeKind(parsetree.KindExpression)
 		p.addChild(p.expression4())
 		p.addChild(p.popTree())
 
-		p.term(token.KindPreceding, token.KindFollowing)
+		p.termReq(token.KindPreceding, token.KindFollowing)
 	} else {
 		p.errorUnexpected()
 	}
 
-	p.term(token.KindAnd)
+	p.termReq(token.KindAnd)
 
 	if p.is(token.KindUnbounded) {
 		p.term()
-		p.term(token.KindFollowing)
+		p.termReq(token.KindFollowing)
 	} else if p.is(token.KindCurrent) {
 		p.term()
-		p.term(token.KindRow)
+		p.termReq(token.KindRow)
 	} else if p.isStartOfExpressionAtLeast4() {
 		p.pushTreeKind(parsetree.KindExpression)
 		p.addChild(p.expression4())
 		p.addChild(p.popTree())
 
-		p.term(token.KindPreceding, token.KindFollowing)
+		p.termReq(token.KindPreceding, token.KindFollowing)
 	} else {
 		p.errorUnexpected()
 	}
@@ -2304,9 +2152,9 @@ func (p *Parser) frameSpecBetween() {
 func (p *Parser) parenSelect() parsetree.NonTerminal {
 	p.pushTreeKind(parsetree.KindParenSelect)
 
-	p.term(token.KindLeftParen)
+	p.termReq(token.KindLeftParen)
 	p.selectStatement(p.withClause())
-	p.term(token.KindRightParen)
+	p.termReq(token.KindRightParen)
 
 	return p.popTree()
 }
@@ -2315,9 +2163,9 @@ func (p *Parser) parenSelect() parsetree.NonTerminal {
 func (p *Parser) parenExpression() parsetree.NonTerminal {
 	p.pushTreeKind(parsetree.KindParenExpression)
 
-	p.term(token.KindLeftParen)
+	p.termReq(token.KindLeftParen)
 	p.expressionList()
-	p.term(token.KindRightParen)
+	p.termReq(token.KindRightParen)
 
 	return p.popTree()
 }
@@ -2326,12 +2174,12 @@ func (p *Parser) parenExpression() parsetree.NonTerminal {
 func (p *Parser) castExpression() parsetree.NonTerminal {
 	p.pushTreeKind(parsetree.KindCast)
 
-	p.term(token.KindCast)
-	p.term(token.KindLeftParen)
+	p.termReq(token.KindCast)
+	p.termReq(token.KindLeftParen)
 	p.expression()
-	p.term(token.KindAs)
+	p.termReq(token.KindAs)
 	p.typeName()
-	p.term(token.KindRightParen)
+	p.termReq(token.KindRightParen)
 
 	return p.popTree()
 }
@@ -2340,10 +2188,10 @@ func (p *Parser) castExpression() parsetree.NonTerminal {
 func (p *Parser) exists() parsetree.NonTerminal {
 	p.pushTreeKind(parsetree.KindExists)
 
-	p.term(token.KindExists)
-	p.term(token.KindLeftParen)
+	p.termReq(token.KindExists)
+	p.termReq(token.KindLeftParen)
 	p.selectStatement(p.withClause())
-	p.term(token.KindRightParen)
+	p.termReq(token.KindRightParen)
 
 	return p.popTree()
 }
@@ -2351,7 +2199,7 @@ func (p *Parser) exists() parsetree.NonTerminal {
 func (p *Parser) notExists() parsetree.NonTerminal {
 	p.pushTreeKind(parsetree.KindNot)
 
-	p.term(token.KindNot)
+	p.termReq(token.KindNot)
 	p.addChild(p.exists())
 
 	return p.popTree()
@@ -2361,7 +2209,7 @@ func (p *Parser) notExists() parsetree.NonTerminal {
 func (p *Parser) caseExpression() parsetree.NonTerminal {
 	p.pushTreeKind(parsetree.KindCase)
 
-	p.term(token.KindCase)
+	p.termReq(token.KindCase)
 	if p.isStartOfExpression() {
 		p.expression()
 	}
@@ -2372,7 +2220,7 @@ func (p *Parser) caseExpression() parsetree.NonTerminal {
 	}
 	p.caseElse()
 
-	p.term(token.KindEnd)
+	p.termReq(token.KindEnd)
 
 	return p.popTree()
 }
@@ -2382,9 +2230,9 @@ func (p *Parser) when() {
 	p.pushChild(parsetree.KindWhen)
 	defer p.popTree()
 
-	p.term(token.KindWhen)
+	p.termReq(token.KindWhen)
 	p.expression()
-	p.term(token.KindThen)
+	p.termReq(token.KindThen)
 	p.expression()
 }
 
@@ -2397,7 +2245,7 @@ func (p *Parser) caseElse() {
 	p.pushChild(parsetree.KindElse)
 	defer p.popTree()
 
-	p.term(token.KindElse)
+	p.termReq(token.KindElse)
 	p.expression()
 }
 
@@ -2405,19 +2253,19 @@ func (p *Parser) caseElse() {
 func (p *Parser) raise() parsetree.NonTerminal {
 	p.pushTreeKind(parsetree.KindRaise)
 
-	p.term(token.KindRaise)
-	p.term(token.KindLeftParen)
+	p.termReq(token.KindRaise)
+	p.termReq(token.KindLeftParen)
 
 	switch p.token(token.KindIgnore, token.KindRollback, token.KindAbort, token.KindFail) {
 	case token.KindIgnore:
-		p.term()
+		p.termReq()
 	default:
-		p.term()
-		p.term(token.KindComma)
+		p.termReq()
+		p.termReq(token.KindComma)
 		p.errorMessage()
 	}
 
-	p.term(token.KindRightParen)
+	p.termReq(token.KindRightParen)
 
 	return p.popTree()
 }
@@ -2439,47 +2287,44 @@ func (p *Parser) insert(withClause parsetree.NonTerminal) {
 
 	switch p.token(token.KindInsert, token.KindReplace) {
 	case token.KindInsert:
-		p.term()
+		p.termReq()
 
-		if p.is(token.KindOr) {
-			p.term()
-			p.term(token.KindAbort, token.KindFail, token.KindIgnore, token.KindReplace, token.KindRollback)
+		if p.term(token.KindOr) {
+			p.termReq(token.KindAbort, token.KindFail, token.KindIgnore, token.KindReplace, token.KindRollback)
 		}
 	default:
-		p.term(token.KindReplace)
+		p.termReq(token.KindReplace)
 	}
 
-	p.term(token.KindInto)
+	p.termReq(token.KindInto)
 
 	if p.isAnyOfPos(0, token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
 		p.termKind(parsetree.KindSchemaName, token.KindIdentifier, token.KindTemp)
-		p.term(token.KindDot)
+		p.termReq(token.KindDot)
 	}
 
-	p.termKind(parsetree.KindTableName, token.KindIdentifier, token.KindTemp)
+	p.termKindReq(parsetree.KindTableName, token.KindIdentifier, token.KindTemp)
 
-	if p.is(token.KindAs) {
-		p.term()
-		p.termKind(parsetree.KindTableAlias, token.KindIdentifier)
+	if p.term(token.KindAs) {
+		p.termKindReq(parsetree.KindTableAlias, token.KindIdentifier)
 	}
 
-	if p.is(token.KindLeftParen) {
-		p.term()
+	if p.term(token.KindLeftParen) {
 		p.columnNameList()
-		p.term(token.KindRightParen)
+		p.termReq(token.KindRightParen)
 	}
 
 	switch p.token(token.KindValues, token.KindWith, token.KindSelect, token.KindDefault) {
 	case token.KindValues:
-		p.term()
+		p.termReq()
 		p.addChild(p.insertValuesList())
 		p.upsertClause()
 	case token.KindWith, token.KindSelect:
 		p.selectStatement(p.withClause())
 		p.upsertClause()
 	default:
-		p.term(token.KindDefault)
-		p.term(token.KindValues)
+		p.termReq(token.KindDefault)
+		p.termReq(token.KindValues)
 	}
 
 	p.returningClause()
@@ -2497,8 +2342,7 @@ func (p *Parser) insertValuesItemList() {
 	defer p.popTree()
 
 	p.insertValuesItem()
-	for p.is(token.KindComma) {
-		p.term(token.KindComma)
+	for p.term(token.KindComma) {
 		p.insertValuesItem()
 	}
 }
@@ -2508,9 +2352,9 @@ func (p *Parser) insertValuesItem() {
 	p.pushChild(parsetree.KindInsertValuesItem)
 	defer p.popTree()
 
-	p.term(token.KindLeftParen)
+	p.termReq(token.KindLeftParen)
 	p.expressionList()
-	p.term(token.KindRightParen)
+	p.termReq(token.KindRightParen)
 }
 
 // upsertClause parses a upsert clause.
@@ -2533,24 +2377,23 @@ func (p *Parser) upsertClauseItem() {
 	p.pushChild(parsetree.KindUpsertClauseItem)
 	defer p.popTree()
 
-	p.term(token.KindOn)
-	p.term(token.KindConflict)
+	p.termReq(token.KindOn)
+	p.termReq(token.KindConflict)
 
-	if p.is(token.KindLeftParen) {
-		p.term()
+	if p.term(token.KindLeftParen) {
 		p.indexedColumnExprList()
-		p.term(token.KindRightParen)
+		p.termReq(token.KindRightParen)
 		p.whereClause()
 	}
 
-	p.term(token.KindDo)
+	p.termReq(token.KindDo)
 
 	switch p.token(token.KindNothing, token.KindUpdate) {
 	case token.KindNothing:
-		p.term()
+		p.termReq()
 	default:
-		p.term(token.KindUpdate)
-		p.term(token.KindSet)
+		p.termReq(token.KindUpdate)
+		p.termReq(token.KindSet)
 		p.updateSetItemList()
 		p.whereClause()
 	}
@@ -2561,8 +2404,7 @@ func (p *Parser) updateSetItemList() {
 	defer p.popTree()
 
 	p.updateSetItem()
-	for p.is(token.KindComma) {
-		p.term()
+	for p.term(token.KindComma) {
 		p.updateSetItem()
 	}
 }
@@ -2576,12 +2418,12 @@ func (p *Parser) updateSetItem() {
 	case token.KindIdentifier:
 		p.termKind(parsetree.KindColumnName)
 	default: //token.KindLeftParen
-		p.term()
+		p.termReq()
 		p.columnNameList()
-		p.term(token.KindRightParen)
+		p.termReq(token.KindRightParen)
 	}
 
-	p.term(token.KindEqual)
+	p.termReq(token.KindEqual)
 	p.expression()
 }
 
@@ -2604,21 +2446,19 @@ func (p *Parser) pragma() {
 	p.pushChild(parsetree.KindPragma)
 	defer p.popTree()
 
-	p.term(token.KindPragma)
+	p.termReq(token.KindPragma)
 
 	if p.isAnyOfPos(0, token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
 		p.termKind(parsetree.KindSchemaName, token.KindIdentifier, token.KindTemp)
-		p.term(token.KindDot)
+		p.termReq(token.KindDot)
 	}
-	p.termKind(parsetree.KindPragmaName, token.KindIdentifier, token.KindTemp)
+	p.termKindReq(parsetree.KindPragmaName, token.KindIdentifier, token.KindTemp)
 
-	if p.is(token.KindEqual) {
-		p.term()
+	if p.term(token.KindEqual) {
 		p.pragmaValue()
-	} else if p.is(token.KindLeftParen) {
-		p.term()
+	} else if p.term(token.KindLeftParen) {
 		p.pragmaValue()
-		p.term(token.KindRightParen)
+		p.termReq(token.KindRightParen)
 	}
 }
 
@@ -2627,9 +2467,7 @@ func (p *Parser) pragmaValue() {
 	p.pushChild(parsetree.KindPragmaValue)
 	defer p.popTree()
 
-	if p.isAnyOf(token.KindPlus, token.KindMinus) {
-		p.term()
-	}
+	p.term(token.KindPlus, token.KindMinus)
 
 	if p.isAnyOf(token.KindNumeric, token.KindIdentifier, token.KindString) || p.isKeyword() {
 		p.term()
@@ -2643,13 +2481,13 @@ func (p *Parser) reindex() {
 	p.pushChild(parsetree.KindReindex)
 	defer p.popTree()
 
-	p.term(token.KindReindex)
+	p.termReq(token.KindReindex)
 
 	if p.isAnyOf(token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
 		p.termKind(parsetree.KindSchemaName)
 		p.term(token.KindDot)
-		p.termKind(parsetree.KindTableOrIndexName, token.KindIdentifier)
-	} else if p.is(token.KindIdentifier) {
+		p.termKindReq(parsetree.KindTableOrIndexName, token.KindIdentifier)
+	} else {
 		p.termKind(parsetree.KindCollationTableOrIndexName, token.KindIdentifier)
 	}
 }
@@ -2659,13 +2497,9 @@ func (p *Parser) release() {
 	p.pushChild(parsetree.KindRelease)
 	defer p.popTree()
 
-	p.term(token.KindRelease)
-
-	if p.is(token.KindSavepoint) {
-		p.term()
-	}
-
-	p.termKind(parsetree.KindSavepointName, token.KindIdentifier)
+	p.termReq(token.KindRelease)
+	p.term(token.KindSavepoint)
+	p.termKindReq(parsetree.KindSavepointName, token.KindIdentifier)
 }
 
 // savepoint parses a savepoint statement.
@@ -2673,8 +2507,8 @@ func (p *Parser) savepoint() {
 	p.pushChild(parsetree.KindSavepoint)
 	defer p.popTree()
 
-	p.term(token.KindSavepoint)
-	p.termKind(parsetree.KindSavepointName, token.KindIdentifier)
+	p.termReq(token.KindSavepoint)
+	p.termKindReq(parsetree.KindSavepointName, token.KindIdentifier)
 }
 
 // selectStatement parses a select statement.
@@ -2710,11 +2544,9 @@ func (p *Parser) selectCore() {
 		return
 	}
 
-	p.term(token.KindSelect)
+	p.termReq(token.KindSelect)
 
-	if p.isAnyOf(token.KindAll, token.KindDistinct) {
-		p.term()
-	}
+	p.term(token.KindAll, token.KindDistinct)
 
 	p.resultColumnList()
 	p.fromClause()
@@ -2730,8 +2562,7 @@ func (p *Parser) resultColumnList() {
 	defer p.popTree()
 
 	p.resultColumn()
-	for p.is(token.KindComma) {
-		p.term()
+	for p.term(token.KindComma) {
 		p.resultColumn()
 	}
 }
@@ -2745,14 +2576,13 @@ func (p *Parser) resultColumn() {
 		p.term()
 	} else if p.isAnyOf(token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) && p.isPos(2, token.KindAsterisk) {
 		p.termKind(parsetree.KindTableName)
-		p.term(token.KindDot)
-		p.term(token.KindAsterisk)
+		p.termReq(token.KindDot)
+		p.termReq(token.KindAsterisk)
 	} else { // p.isStartOfExpression()
 		p.expression()
-		if p.is(token.KindAs) {
-			p.term()
-			p.termKind(parsetree.KindColumnAlias, token.KindIdentifier)
-		} else if p.is(token.KindIdentifier) {
+		if p.term(token.KindAs) {
+			p.termKindReq(parsetree.KindColumnAlias, token.KindIdentifier)
+		} else {
 			p.termKind(parsetree.KindColumnAlias, token.KindIdentifier)
 		}
 	}
@@ -2767,7 +2597,7 @@ func (p *Parser) fromClause() {
 	p.pushChild(parsetree.KindFromClause)
 	defer p.popTree()
 
-	p.term(token.KindFrom)
+	p.termReq(token.KindFrom)
 	p.joinClause()
 }
 
@@ -2791,21 +2621,18 @@ func (p *Parser) joinOperator() {
 	p.pushChild(parsetree.KindJoinOperator)
 	defer p.popTree()
 
-	if p.is(token.KindComma) {
-		p.term()
+	if p.term(token.KindComma) {
 		return
 	}
 
 	for range 3 {
-		if p.isAnyOf(token.KindCross, token.KindFull, token.KindInner, token.KindLeft, token.KindNatural,
+		if !p.term(token.KindCross, token.KindFull, token.KindInner, token.KindLeft, token.KindNatural,
 			token.KindOuter, token.KindRight) {
-			p.term()
-		} else {
 			break
 		}
 	}
 
-	p.term(token.KindJoin)
+	p.termReq(token.KindJoin)
 }
 
 // joinConstraint parses a join constraint.
@@ -2817,14 +2644,12 @@ func (p *Parser) joinConstraint() {
 	p.pushChild(parsetree.KindJoinConstraint)
 	defer p.popTree()
 
-	if p.is(token.KindOn) {
-		p.term()
+	if p.term(token.KindOn) {
 		p.expression()
-	} else if p.is(token.KindUsing) {
-		p.term()
-		p.term(token.KindLeftParen)
+	} else if p.term(token.KindUsing) {
+		p.termReq(token.KindLeftParen)
 		p.columnNameList()
-		p.term(token.KindRightParen)
+		p.termReq(token.KindRightParen)
 	}
 }
 
@@ -2838,23 +2663,22 @@ func (p *Parser) tableOrSubquery() {
 		return
 	}
 
-	p.term(token.KindLeftParen)
+	p.termReq(token.KindLeftParen)
 
 	switch p.token(token.KindWith, token.KindSelect, token.KindIdentifier, token.KindTemp, token.KindLeftParen) {
 	case token.KindWith, token.KindSelect:
 		p.selectStatement(p.withClause())
 
-		p.term(token.KindRightParen)
+		p.termReq(token.KindRightParen)
 
-		if p.is(token.KindAs) {
-			p.term()
-			p.termKind(parsetree.KindTableAlias, token.KindIdentifier)
-		} else if p.is(token.KindIdentifier) {
+		if p.term(token.KindAs) {
+			p.termKindReq(parsetree.KindTableAlias, token.KindIdentifier)
+		} else {
 			p.termKind(parsetree.KindTableAlias, token.KindIdentifier)
 		}
 	case token.KindIdentifier, token.KindTemp, token.KindLeftParen:
 		p.joinClause()
-		p.term(token.KindRightParen)
+		p.termReq(token.KindRightParen)
 	}
 }
 
@@ -2862,41 +2686,37 @@ func (p *Parser) tableOrSubquery() {
 func (p *Parser) tableOrSubquery_table() {
 	if p.isAnyOf(token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
 		p.termKind(parsetree.KindSchemaName)
-		p.term(token.KindDot)
+		p.termReq(token.KindDot)
 	}
 
 	if p.isPos(1, token.KindLeftParen) {
-		p.termKind(parsetree.KindTableFunctionName, token.KindIdentifier, token.KindTemp)
+		p.termKindReq(parsetree.KindTableFunctionName, token.KindIdentifier, token.KindTemp)
 
-		p.term(token.KindLeftParen)
+		p.termReq(token.KindLeftParen)
 		p.expressionList()
-		p.term(token.KindRightParen)
+		p.termReq(token.KindRightParen)
 
-		if p.is(token.KindAs) {
-			p.term()
-			p.termKind(parsetree.KindTableAlias, token.KindIdentifier)
-		} else if p.is(token.KindIdentifier) {
+		if p.term(token.KindAs) {
+			p.termKindReq(parsetree.KindTableAlias, token.KindIdentifier)
+		} else {
 			p.termKind(parsetree.KindTableAlias, token.KindIdentifier)
 		}
 		return
 	}
 
-	p.termKind(parsetree.KindTableName, token.KindIdentifier, token.KindTemp)
+	p.termKindReq(parsetree.KindTableName, token.KindIdentifier, token.KindTemp)
 
-	if p.is(token.KindAs) {
-		p.term()
-		p.termKind(parsetree.KindTableAlias, token.KindIdentifier)
-	} else if p.is(token.KindIdentifier) {
+	if p.term(token.KindAs) {
+		p.termKindReq(parsetree.KindTableAlias, token.KindIdentifier)
+	} else {
 		p.termKind(parsetree.KindTableAlias, token.KindIdentifier)
 	}
 
-	if p.is(token.KindIndexed) {
-		p.term()
-		p.term(token.KindBy)
-		p.termKind(parsetree.KindIndexName, token.KindIdentifier)
-	} else if p.is(token.KindNot) {
-		p.term()
-		p.term(token.KindIndexed)
+	if p.term(token.KindIndexed) {
+		p.termReq(token.KindBy)
+		p.termKindReq(parsetree.KindIndexName, token.KindIdentifier)
+	} else if p.term(token.KindNot) {
+		p.termReq(token.KindIndexed)
 	}
 }
 
@@ -2909,8 +2729,8 @@ func (p *Parser) groupByClause() {
 	p.pushChild(parsetree.KindGroupByClause)
 	defer p.popTree()
 
-	p.term(token.KindGroup)
-	p.term(token.KindBy)
+	p.termReq(token.KindGroup)
+	p.termReq(token.KindBy)
 	p.expressionList()
 }
 
@@ -2923,7 +2743,7 @@ func (p *Parser) havingClause() {
 	p.pushChild(parsetree.KindHavingClause)
 	defer p.popTree()
 
-	p.term(token.KindHaving)
+	p.termReq(token.KindHaving)
 	p.expression()
 }
 
@@ -2936,7 +2756,7 @@ func (p *Parser) windowClause() {
 	p.pushChild(parsetree.KindWindowClause)
 	defer p.popTree()
 
-	p.term(token.KindWindow)
+	p.termReq(token.KindWindow)
 	p.windowClauseItemList()
 }
 
@@ -2945,8 +2765,7 @@ func (p *Parser) windowClauseItemList() {
 	defer p.popTree()
 
 	p.windowClauseItem()
-	for p.is(token.KindComma) {
-		p.term(token.KindComma)
+	for p.term(token.KindComma) {
 		p.windowClauseItem()
 	}
 }
@@ -2956,8 +2775,8 @@ func (p *Parser) windowClauseItem() {
 	p.pushChild(parsetree.KindWindowClauseItem)
 	defer p.popTree()
 
-	p.termKind(parsetree.KindWindowName, token.KindIdentifier)
-	p.term(token.KindAs)
+	p.termKindReq(parsetree.KindWindowName, token.KindIdentifier)
+	p.termReq(token.KindAs)
 	p.windowDefinition()
 }
 
@@ -2966,7 +2785,7 @@ func (p *Parser) valuesClause() {
 	p.pushChild(parsetree.KindValuesClause)
 	defer p.popTree()
 
-	p.term(token.KindValues)
+	p.termReq(token.KindValues)
 	p.valuesItemList()
 }
 
@@ -2975,8 +2794,7 @@ func (p *Parser) valuesItemList() {
 	defer p.popTree()
 
 	p.valuesItem()
-	for p.is(token.KindComma) {
-		p.term()
+	for p.term(token.KindComma) {
 		p.valuesItem()
 	}
 }
@@ -2986,9 +2804,9 @@ func (p *Parser) valuesItem() {
 	p.pushChild(parsetree.KindValuesItem)
 	defer p.popTree()
 
-	p.term(token.KindLeftParen)
+	p.termReq(token.KindLeftParen)
 	p.expressionList()
-	p.term(token.KindRightParen)
+	p.termReq(token.KindRightParen)
 }
 
 // compoundOperator parses a item of a compound operator.
@@ -2998,12 +2816,10 @@ func (p *Parser) compoundOperator() {
 
 	switch p.token(token.KindUnion, token.KindIntersect, token.KindExcept) {
 	case token.KindUnion:
-		p.term()
-		if p.is(token.KindAll) {
-			p.term()
-		}
+		p.termReq()
+		p.term(token.KindAll)
 	default: // token.KindIntersect, token.KindExcept
-		p.term()
+		p.termReq()
 	}
 }
 
@@ -3016,11 +2832,10 @@ func (p *Parser) limitClause() {
 	p.pushChild(parsetree.KindLimitClause)
 	defer p.popTree()
 
-	p.term(token.KindLimit)
+	p.termReq(token.KindLimit)
 	p.expression()
 
-	if p.isAnyOf(token.KindOffset, token.KindComma) {
-		p.term()
+	if p.term(token.KindOffset, token.KindComma) {
 		p.expression()
 	}
 }
@@ -3034,16 +2849,15 @@ func (p *Parser) update(withClause parsetree.NonTerminal) {
 		p.addChild(withClause)
 	}
 
-	p.term(token.KindUpdate)
+	p.termReq(token.KindUpdate)
 
-	if p.is(token.KindOr) {
-		p.term()
-		p.term(token.KindAbort, token.KindFail, token.KindIgnore, token.KindReplace, token.KindRollback)
+	if p.term(token.KindOr) {
+		p.termReq(token.KindAbort, token.KindFail, token.KindIgnore, token.KindReplace, token.KindRollback)
 	}
 
 	p.qualifiedTableName()
 
-	p.term(token.KindSet)
+	p.termReq(token.KindSet)
 	p.updateSetItemList()
 	p.fromClause()
 	p.whereClause()
@@ -3057,14 +2871,10 @@ func (p *Parser) vacuum() {
 	p.pushChild(parsetree.KindVacuum)
 	defer p.popTree()
 
-	p.term(token.KindVacuum)
+	p.termReq(token.KindVacuum)
+	p.termKind(parsetree.KindSchemaName, token.KindIdentifier, token.KindTemp)
 
-	if p.isAnyOf(token.KindIdentifier, token.KindTemp) {
-		p.termKind(parsetree.KindSchemaName)
-	}
-
-	if p.is(token.KindInto) {
-		p.term()
+	if p.term(token.KindInto) {
 		p.pushTreeKind(parsetree.KindFileName)
 		p.expression()
 		p.addChild(p.popTree())
@@ -3142,11 +2952,25 @@ func (p *Parser) isKeyword() bool {
 	return p.tok[0].Kind.IsKeyword()
 }
 
-func (p *Parser) term(tokKinds ...token.Kind) {
-	p.termKind(parsetree.KindToken, tokKinds...)
+func (p *Parser) term(tokKinds ...token.Kind) bool {
+	return p.termKind(parsetree.KindToken, tokKinds...)
 }
 
-func (p *Parser) termKind(treeKind parsetree.Kind, tokKinds ...token.Kind) {
+func (p *Parser) termKind(treeKind parsetree.Kind, tokKinds ...token.Kind) bool {
+	if len(tokKinds) > 0 && !slices.Contains(tokKinds, p.tok[0].Kind) {
+		return false
+	}
+	t := parsetree.NewTerminal(treeKind, p.tok[0])
+	p.addChild(t)
+	p.advance()
+	return true
+}
+
+func (p *Parser) termReq(tokKinds ...token.Kind) {
+	p.termKindReq(parsetree.KindToken, tokKinds...)
+}
+
+func (p *Parser) termKindReq(treeKind parsetree.Kind, tokKinds ...token.Kind) {
 	if len(tokKinds) > 0 {
 		p.token(tokKinds[0], tokKinds[1:]...)
 	}
