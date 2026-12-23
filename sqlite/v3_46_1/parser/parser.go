@@ -569,13 +569,7 @@ func (p *Parser) createIndex() {
 }
 
 func (p *Parser) indexedColumnList() {
-	p.pushChild(parsetree.KindCommaList)
-	defer p.popTree()
-
-	p.indexedColumn()
-	for p.term(token.KindComma) {
-		p.indexedColumn()
-	}
+	p.list(p.indexedColumn)
 }
 
 // indexedColumn parses a indexed column.
@@ -593,13 +587,7 @@ func (p *Parser) indexedColumn() {
 }
 
 func (p *Parser) indexedColumnExprList() {
-	p.pushChild(parsetree.KindCommaList)
-	defer p.popTree()
-
-	p.indexedColumnExpr()
-	for p.term(token.KindComma) {
-		p.indexedColumnExpr()
-	}
+	p.list(p.indexedColumnExpr)
 }
 
 func (p *Parser) indexedColumnExpr() {
@@ -662,13 +650,7 @@ func (p *Parser) createTableSelect() {
 
 // tableConstraintList parses a list of tale constraints in a create table.
 func (p *Parser) tableConstraintList() {
-	p.pushChild(parsetree.KindCommaList)
-	defer p.popTree()
-
-	p.tableConstraint()
-	for p.term(token.KindComma) {
-		p.tableConstraint()
-	}
+	p.list(p.tableConstraint)
 }
 
 // tableConstraint parses a table constraint clause.
@@ -747,13 +729,7 @@ func (p *Parser) tableOptions() {
 		return
 	}
 
-	p.pushChild(parsetree.KindCommaList)
-	defer p.popTree()
-
-	p.tableOption()
-	for p.term(token.KindComma) {
-		p.tableOption()
-	}
+	p.list(p.tableOption)
 }
 
 // tableOption parses a table option.
@@ -772,13 +748,7 @@ func (p *Parser) tableOption() {
 
 // columnNameList parses a list of column names.
 func (p *Parser) columnNameList() {
-	p.pushChild(parsetree.KindCommaList)
-	defer p.popTree()
-
-	p.termKindReq(parsetree.KindColumnName, token.KindIdentifier)
-	for p.term(token.KindComma) {
-		p.termKindReq(parsetree.KindColumnName, token.KindIdentifier)
-	}
+	p.list(func() {p.termKindReq(parsetree.KindColumnName, token.KindIdentifier)})
 }
 
 // createTrigger parses a create trigger statement.
@@ -923,13 +893,7 @@ func (p *Parser) createVirtualTable() {
 
 // moduleArgumentList parses a list of module arguments separated by comma.
 func (p *Parser) moduleArgumentList() {
-	p.pushChild(parsetree.KindCommaList)
-	defer p.popTree()
-
-	p.moduleArgument()
-	for p.term(token.KindComma) {
-		p.moduleArgument()
-	}
+	p.list(p.moduleArgument)
 }
 
 // moduleArgument parses a module argument in a create virtual table statement.
@@ -1013,13 +977,7 @@ func (p *Parser) withClause() parsetree.NonTerminal {
 
 // cteList parses a list of CTEs in a with clause.
 func (p *Parser) cteList() {
-	p.pushChild(parsetree.KindCommaList)
-	defer p.popTree()
-
-	p.cte()
-	for p.term(token.KindComma) {
-		p.cte()
-	}
+	p.list(p.cte)
 }
 
 // cte parses a common table expression.
@@ -1084,13 +1042,7 @@ func (p *Parser) returningClause() {
 
 // returningItemList parses a list of itens in a returning clause.
 func (p *Parser) returningItemList() {
-	p.pushChild(parsetree.KindCommaList)
-	defer p.popTree()
-
-	p.returningItem()
-	for p.term(token.KindComma) {
-		p.returningItem()
-	}
+	p.list(p.returningItem)
 }
 
 // returningItem parses a item in a returning clause.
@@ -1225,13 +1177,7 @@ func (p *Parser) dropView() {
 }
 
 func (p *Parser) expressionList() {
-	p.pushChild(parsetree.KindCommaList)
-	defer p.popTree()
-
-	p.expression()
-	for p.term(token.KindComma) {
-		p.expression()
-	}
+	p.list(p.expression)
 }
 
 // expression parses a expression.
@@ -1980,13 +1926,7 @@ func (p *Parser) orderByClause() {
 }
 
 func (p *Parser) orderingTermList() {
-	p.pushChild(parsetree.KindCommaList)
-	defer p.popTree()
-
-	p.orderingTerm()
-	for p.term(token.KindComma) {
-		p.orderingTerm()
-	}
+	p.list(p.orderingTerm)
 }
 
 // orderingTerm parses an ordering term.
@@ -2338,13 +2278,7 @@ func (p *Parser) insertValuesList() parsetree.NonTerminal {
 }
 
 func (p *Parser) insertValuesItemList() {
-	p.pushChild(parsetree.KindCommaList)
-	defer p.popTree()
-
-	p.insertValuesItem()
-	for p.term(token.KindComma) {
-		p.insertValuesItem()
-	}
+	p.list(p.insertValuesItem)
 }
 
 // insertValuesItem parses a item in a insert values list.
@@ -2400,13 +2334,7 @@ func (p *Parser) upsertClauseItem() {
 }
 
 func (p *Parser) updateSetItemList() {
-	p.pushChild(parsetree.KindCommaList)
-	defer p.popTree()
-
-	p.updateSetItem()
-	for p.term(token.KindComma) {
-		p.updateSetItem()
-	}
+	p.list(p.updateSetItem)
 }
 
 // updateSetItem parses a set item in a upsert or update clause.
@@ -2558,13 +2486,7 @@ func (p *Parser) selectCore() {
 
 // resultColumnList parses a list of result columns.
 func (p *Parser) resultColumnList() {
-	p.pushChild(parsetree.KindCommaList)
-	defer p.popTree()
-
-	p.resultColumn()
-	for p.term(token.KindComma) {
-		p.resultColumn()
-	}
+	p.list(p.resultColumn)
 }
 
 // resultColumn parses a result column of a select statement.
@@ -2761,13 +2683,7 @@ func (p *Parser) windowClause() {
 }
 
 func (p *Parser) windowClauseItemList() {
-	p.pushChild(parsetree.KindCommaList)
-	defer p.popTree()
-
-	p.windowClauseItem()
-	for p.term(token.KindComma) {
-		p.windowClauseItem()
-	}
+	p.list(p.windowClauseItem)
 }
 
 // windowClauseItem parses a window declaration.
@@ -2790,13 +2706,7 @@ func (p *Parser) valuesClause() {
 }
 
 func (p *Parser) valuesItemList() {
-	p.pushChild(parsetree.KindCommaList)
-	defer p.popTree()
-
-	p.valuesItem()
-	for p.term(token.KindComma) {
-		p.valuesItem()
-	}
+	p.list(p.valuesItem)
 }
 
 // valuesItem parses a item of a values clause.
@@ -2878,6 +2788,16 @@ func (p *Parser) vacuum() {
 		p.pushTreeKind(parsetree.KindFileName)
 		p.expression()
 		p.addChild(p.popTree())
+	}
+}
+
+func (p *Parser) list(pf func()) {
+	p.pushChild(parsetree.KindCommaList)
+	defer p.popTree()
+
+	pf()
+	for p.term(token.KindComma) {
+		pf()
 	}
 }
 
