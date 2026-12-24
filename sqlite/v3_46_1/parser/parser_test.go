@@ -2822,18 +2822,18 @@ func (c *comparator) compareTerminals(parsed, expected *tree) bool {
 		}
 	}
 
-	if parsed.tok.Kind != tok.Kind || !bytes.Equal(parsed.tok.Lexeme, tok.Lexeme) {
+	if parsed.tok.Kind != tok.Kind || parsed.tok.Lexeme != tok.Lexeme {
 		fmt.Fprintf(c.tw, "%s ≠ %s\n", parsed.tok, tok)
 		return false
 	} else if slices.CompareFunc(comments, c.comments[parsed.tok], func(a, b *token.Token) int {
-		return strings.Compare(string(a.Lexeme), string(b.Lexeme))
+		return strings.Compare(a.Lexeme, b.Lexeme)
 	}) != 0 {
 		fmt.Fprintf(c.tw, "comments differ\n")
 		pc := c.comments[parsed.tok]
 		for i := range max(len(pc), len(comments)) {
 			fmt.Fprint(c.tw, "\t\t")
 			if i < len(pc) {
-				fmt.Fprintf(c.tw, "%q", string(pc[i].Lexeme))
+				fmt.Fprintf(c.tw, "%q", pc[i].Lexeme)
 			} else {
 				fmt.Fprintf(c.tw, "%q", "")
 			}
@@ -2841,7 +2841,7 @@ func (c *comparator) compareTerminals(parsed, expected *tree) bool {
 			fmt.Fprint(c.tw, " ≠ ")
 
 			if i < len(comments) {
-				fmt.Fprintf(c.tw, "%q\n", string(comments[i].Lexeme))
+				fmt.Fprintf(c.tw, "%q\n", comments[i].Lexeme)
 			} else {
 				fmt.Fprintf(c.tw, "%q\n", "")
 			}

@@ -8,12 +8,12 @@ import (
 
 // Token is a token from the code.
 type Token struct {
-	Lexeme []byte
+	Lexeme string
 	Kind   Kind
 }
 
 // New creates a Token.
-func New(lexeme []byte, kind Kind) *Token {
+func New(lexeme string, kind Kind) *Token {
 	return &Token{Lexeme: lexeme, Kind: kind}
 }
 
@@ -21,8 +21,8 @@ func New(lexeme []byte, kind Kind) *Token {
 func (t *Token) String() string {
 	var b strings.Builder
 	b.WriteRune('<')
-	if t.Lexeme != nil {
-		b.WriteString(strconv.Quote(string(t.Lexeme)))
+	if t.Lexeme != "" {
+		b.WriteString(strconv.Quote(t.Lexeme))
 		b.WriteString(", ")
 	}
 	b.WriteString(t.Kind.String())

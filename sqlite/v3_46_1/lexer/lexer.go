@@ -179,7 +179,7 @@ func New(code []byte) *Lexer {
 func (l *Lexer) Next() *token.Token {
 	rs, _ := l.r.peekNRunes(2)
 	if len(rs) == 0 {
-		return token.New(nil, token.KindEOF)
+		return token.New("", token.KindEOF)
 	}
 
 	if len(rs) == 2 && (rs[0] == 'x' || rs[0] == 'X') && rs[1] == '\'' {
@@ -802,6 +802,6 @@ func (r *reader) getOffset() int64 {
 }
 
 // slice returns r.code[offsetStart:offsetEnd].
-func (r *reader) slice(offsetStart, offsetEnd int64) []byte {
-	return r.code[offsetStart:offsetEnd]
+func (r *reader) slice(offsetStart, offsetEnd int64) string {
+	return string(r.code[offsetStart:offsetEnd])
 }

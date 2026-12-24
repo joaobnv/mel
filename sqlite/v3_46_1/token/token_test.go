@@ -6,14 +6,14 @@ import (
 )
 
 func TestToken(t *testing.T) {
-	tok := New([]byte("."), KindDot)
+	tok := New(".", KindDot)
 	expected := `<".", Dot>`
 	if expected != tok.String() {
 		fmt.Printf("expected %q, got %q", expected, tok.String())
 		t.Fail()
 	}
 
-	tok = New(nil, Kind(-1))
+	tok = New("", Kind(-1))
 	expected = "<-1>"
 	if expected != tok.String() {
 		fmt.Printf("expected %q, got %q", expected, tok.String())

@@ -1,7 +1,6 @@
 package lexer
 
 import (
-	"bytes"
 	"fmt"
 	"regexp"
 	"slices"
@@ -156,10 +155,7 @@ func TestLexer(t *testing.T) {
 		}
 
 		equals := slices.EqualFunc(c.tokens, scanned, func(a, b *token.Token) bool {
-			if a.Kind != b.Kind {
-				return false
-			}
-			return bytes.Equal(a.Lexeme, b.Lexeme)
+			return a.Kind == b.Kind && a.Lexeme == b.Lexeme
 		})
 
 		if !equals {
@@ -311,16 +307,16 @@ func parseTokens(code string) (result []*token.Token) {
 			panic(fmt.Errorf("kind not exported by package token: %s", matches[i][2]))
 		}
 
-		var lex []byte
+		var lexeme string
+		var err error
 		if matches[i][1] != "" {
-			lexStr, err := strconv.Unquote(matches[i][1])
+			lexeme, err = strconv.Unquote(matches[i][1])
 			if err != nil {
 				panic(err)
 			}
-			lex = []byte(lexStr)
 		}
 
-		result = append(result, token.New(lex, kind))
+		result = append(result, token.New(lexeme, kind))
 	}
 	return
 }

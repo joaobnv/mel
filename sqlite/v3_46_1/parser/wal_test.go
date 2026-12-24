@@ -80,7 +80,7 @@ func (w *wal) toParsetree(code string) (*tree, error) {
 func (w *wal) convert(wt *walTree) (*tree, error) {
 	if wt.id == "@" {
 		// the tree.tok will be ignored, so use any lexeme and kind
-		return newTerminal(treeKindToken, token.New([]byte("IGNORED"), token.KindIdentifier)), nil
+		return newTerminal(treeKindToken, token.New("IGNORED", token.KindIdentifier)), nil
 	}
 	if wt.nonTerminal {
 		k, err := w.kind(wt.id)
@@ -99,7 +99,7 @@ func (w *wal) convert(wt *walTree) (*tree, error) {
 	}
 
 	k, err := w.kind(wt.id)
-	return newTerminal(k, token.New([]byte("IGNORED"), token.KindIdentifier)), err
+	return newTerminal(k, token.New("IGNORED", token.KindIdentifier)), err
 }
 
 func (w *wal) kind(id string) (treeKind, error) {

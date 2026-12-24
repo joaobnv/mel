@@ -14,7 +14,7 @@ func TestParseTree(t *testing.T) {
 		t.Error("is not a non terminal")
 	}
 	tr.addChild(newNonTerminal(treeKindAlterTable))
-	tr.addChild(newTerminal(treeKindToken, token.New([]byte("SELECT"), token.KindSelect)))
+	tr.addChild(newTerminal(treeKindToken, token.New("SELECT", token.KindSelect)))
 
 	if tr.kind != treeKindSQLStatement {
 		t.Logf("tr.Kind = %s, want %s", tr.kind, treeKindSQLStatement)
@@ -87,7 +87,7 @@ func TestAddChildInTerminal(t *testing.T) {
 	}
 	defer checkPanic(t)
 
-	term := newTerminal(treeKindToken, token.New([]byte("SELECT"), token.KindSelect))
+	term := newTerminal(treeKindToken, token.New("SELECT", token.KindSelect))
 	term.addChild(newNonTerminal(treeKindSQLStatement))
 }
 
