@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"iter"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,7 +11,6 @@ import (
 	"text/tabwriter"
 
 	"github.com/joaobnv/mel/sqlite/v3_46_1/lexer"
-	"github.com/joaobnv/mel/sqlite/v3_46_1/parsetree"
 	"github.com/joaobnv/mel/sqlite/v3_46_1/token"
 )
 
@@ -2679,7 +2677,7 @@ func runTestsError(t *testing.T, cases []testCaseError) {
 }
 
 // compare compares parsed with expected. If they are not equal it returns false.
-func compare(code string, comments map[*token.Token][]*token.Token, parsed, expected *parsetree.Tree) (string, bool) {
+func compare(code string, comments map[*token.Token][]*token.Token, parsed, expected *tree) (string, bool) {
 	c := newComparator(code, comments)
 	equals := c.compare(parsed, expected)
 	return c.log(), equals
@@ -2710,13 +2708,13 @@ func newComparator(code string, comments map[*token.Token][]*token.Token) *compa
 }
 
 // compare compares parsed with expected. If they are not equal it returns false.
-func (c *comparator) compare(parsed, expected *parsetree.Tree) bool {
+func (c *comparator) compare(parsed, expected *tree) bool {
 	if parsed != nil && expected != nil {
-		if parsed.Token() == nil {
-			if expected.Token() != nil {
+		if parsed.isNonTerminal() {
+			if expected.isTerminal() {
 				fmt.Fprintf(c.tw, "%s%s\t%s%s\t",
-					strings.Repeat(c.indent, c.indentLevel), parsed.Kind(),
-					strings.Repeat(c.indent, c.indentLevel), expected.Kind(),
+					strings.Repeat(c.indent, c.indentLevel), parsed.kind,
+					strings.Repeat(c.indent, c.indentLevel), expected.kind,
 				)
 				fmt.Fprint(c.tw, "NonTerminal ≠ Terminal\n")
 				return false
@@ -2724,10 +2722,10 @@ func (c *comparator) compare(parsed, expected *parsetree.Tree) bool {
 
 			return c.compareNonTerminals(parsed, expected)
 		} else {
-			if expected.Token() == nil {
+			if expected.isNonTerminal() {
 				fmt.Fprintf(c.tw, "%s%s\t%s%s\t",
-					strings.Repeat(c.indent, c.indentLevel), parsed.Kind(),
-					strings.Repeat(c.indent, c.indentLevel), expected.Kind(),
+					strings.Repeat(c.indent, c.indentLevel), parsed.kind,
+					strings.Repeat(c.indent, c.indentLevel), expected.kind,
 				)
 				fmt.Fprint(c.tw, "Terminal ≠ NonTerminal\n")
 				return false
@@ -2736,26 +2734,26 @@ func (c *comparator) compare(parsed, expected *parsetree.Tree) bool {
 			return c.compareTerminals(parsed, expected)
 		}
 	} else if parsed != nil && expected == nil {
-		fmt.Fprintf(c.tw, "%s%s\t%s<nil>\t\n", strings.Repeat(c.indent, c.indentLevel), parsed.Kind(), strings.Repeat(c.indent, c.indentLevel))
+		fmt.Fprintf(c.tw, "%s%s\t%s<nil>\t\n", strings.Repeat(c.indent, c.indentLevel), parsed.kind, strings.Repeat(c.indent, c.indentLevel))
 
-		if parsed.Token() != nil {
+		if parsed.isTerminal() {
 			return false
 		}
 
-		for child := range parsed.Children {
+		for _, child := range parsed.children {
 			c.indentLevel++
 			c.compare(child, nil)
 			c.indentLevel--
 		}
 		return false
 	} else if parsed == nil && expected != nil {
-		fmt.Fprintf(c.tw, "%s<nil>\t%s%s\t\n", strings.Repeat(c.indent, c.indentLevel), strings.Repeat(c.indent, c.indentLevel), expected.Kind())
+		fmt.Fprintf(c.tw, "%s<nil>\t%s%s\t\n", strings.Repeat(c.indent, c.indentLevel), strings.Repeat(c.indent, c.indentLevel), expected.kind)
 
-		if expected.Token() != nil {
+		if expected.isTerminal() {
 			return false
 		}
 
-		for child := range expected.Children {
+		for _, child := range expected.children {
 			c.indentLevel++
 			c.compare(nil, child)
 			c.indentLevel--
@@ -2767,34 +2765,29 @@ func (c *comparator) compare(parsed, expected *parsetree.Tree) bool {
 }
 
 // compareNonTerminals compares non terminals.
-func (c *comparator) compareNonTerminals(parsed, expected *parsetree.Tree) bool {
+func (c *comparator) compareNonTerminals(parsed, expected *tree) bool {
 	fmt.Fprintf(c.tw, "%s%s\t%s%s\t",
-		strings.Repeat(c.indent, c.indentLevel), parsed.Kind(),
-		strings.Repeat(c.indent, c.indentLevel), expected.Kind(),
+		strings.Repeat(c.indent, c.indentLevel), parsed.kind,
+		strings.Repeat(c.indent, c.indentLevel), expected.kind,
 	)
 
-	if parsed.Kind() != expected.Kind() {
-		fmt.Fprintf(c.tw, "%s ≠ %s\n", parsed.Kind(), expected.Kind())
+	if parsed.kind != expected.kind {
+		fmt.Fprintf(c.tw, "%s ≠ %s\n", parsed.kind, expected.kind)
 		return false
 	}
 
-	if parsed.NumberOfChildren() != expected.NumberOfChildren() {
+	if len(parsed.children) != len(expected.children) {
 		fmt.Fprintf(c.tw, "number of children: %d ≠ %d",
-			parsed.NumberOfChildren(), expected.NumberOfChildren(),
+			len(parsed.children), len(expected.children),
 		)
 	}
 
 	fmt.Fprintln(c.tw)
 
-	pn, ps := iter.Pull(parsed.Children)
-	defer ps()
-	en, es := iter.Pull(expected.Children)
-	defer es()
-
 	equals := true
-	for range max(parsed.NumberOfChildren(), expected.NumberOfChildren()) {
-		pc, _ := pn()
-		ec, _ := en()
+	for p := range max(len(parsed.children), len(expected.children)) {
+		pc := parsed.children[p]
+		ec := expected.children[p]
 
 		c.indentLevel++
 		if !c.compare(pc, ec) {
@@ -2807,14 +2800,14 @@ func (c *comparator) compareNonTerminals(parsed, expected *parsetree.Tree) bool 
 }
 
 // compareTerminals compares terminals.
-func (c *comparator) compareTerminals(parsed, expected *parsetree.Tree) bool {
+func (c *comparator) compareTerminals(parsed, expected *tree) bool {
 	fmt.Fprintf(c.tw, "%s%s\t%s%s\t",
-		strings.Repeat(c.indent, c.indentLevel), parsed.Kind(),
-		strings.Repeat(c.indent, c.indentLevel), expected.Kind(),
+		strings.Repeat(c.indent, c.indentLevel), parsed.kind,
+		strings.Repeat(c.indent, c.indentLevel), expected.kind,
 	)
 
-	if parsed.Kind() != expected.Kind() {
-		fmt.Fprintf(c.tw, "%s ≠ %s\n", parsed.Kind(), expected.Kind())
+	if parsed.kind != expected.kind {
+		fmt.Fprintf(c.tw, "%s ≠ %s\n", parsed.kind, expected.kind)
 		return false
 	}
 
@@ -2829,14 +2822,14 @@ func (c *comparator) compareTerminals(parsed, expected *parsetree.Tree) bool {
 		}
 	}
 
-	if parsed.Token().Kind != tok.Kind || !bytes.Equal(parsed.Token().Lexeme, tok.Lexeme) {
-		fmt.Fprintf(c.tw, "%s ≠ %s\n", parsed.Token(), tok)
+	if parsed.tok.Kind != tok.Kind || !bytes.Equal(parsed.tok.Lexeme, tok.Lexeme) {
+		fmt.Fprintf(c.tw, "%s ≠ %s\n", parsed.tok, tok)
 		return false
-	} else if slices.CompareFunc(comments, c.comments[parsed.Token()], func(a, b *token.Token) int {
+	} else if slices.CompareFunc(comments, c.comments[parsed.tok], func(a, b *token.Token) int {
 		return strings.Compare(string(a.Lexeme), string(b.Lexeme))
 	}) != 0 {
 		fmt.Fprintf(c.tw, "comments differ\n")
-		pc := c.comments[parsed.Token()]
+		pc := c.comments[parsed.tok]
 		for i := range max(len(pc), len(comments)) {
 			fmt.Fprint(c.tw, "\t\t")
 			if i < len(pc) {

@@ -7,34 +7,33 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/joaobnv/mel/sqlite/v3_46_1/parsetree"
 	"github.com/joaobnv/mel/sqlite/v3_46_1/token"
 )
 
 // treeKinds maps a identifier, in the language of specifying the parse tree, to your corresponding
 // kind.
-var treeKinds = map[string]parsetree.Kind{}
+var treeKinds = map[string]treeKind{}
 
 // init initializes treeKinds.
 func init() {
-	for i := parsetree.KindAdd; i <= parsetree.KindWithClause; i++ {
+	for i := treeKindAdd; i <= treeKindWithClause; i++ {
 		treeKinds[i.String()] = i
 	}
-	treeKinds["S"] = parsetree.KindSQLStatement
-	treeKinds["E"] = parsetree.KindExpression
-	treeKinds["ParenE"] = parsetree.KindParenExpression
-	treeKinds["ColConstr"] = parsetree.KindColumnConstraint
-	treeKinds["ColDef"] = parsetree.KindColumnDefinition
-	treeKinds["ColRef"] = parsetree.KindColumnReference
-	treeKinds["ColName"] = parsetree.KindColumnName
-	treeKinds["FnName"] = parsetree.KindFunctionName
-	treeKinds["FnCall"] = parsetree.KindFunctionCall
-	treeKinds["FnArgs"] = parsetree.KindFunctionArguments
-	treeKinds["JoinOp"] = parsetree.KindJoinOperator
-	treeKinds["JoinConstr"] = parsetree.KindJoinConstraint
+	treeKinds["S"] = treeKindSQLStatement
+	treeKinds["E"] = treeKindExpression
+	treeKinds["ParenE"] = treeKindParenExpression
+	treeKinds["ColConstr"] = treeKindColumnConstraint
+	treeKinds["ColDef"] = treeKindColumnDefinition
+	treeKinds["ColRef"] = treeKindColumnReference
+	treeKinds["ColName"] = treeKindColumnName
+	treeKinds["FnName"] = treeKindFunctionName
+	treeKinds["FnCall"] = treeKindFunctionCall
+	treeKinds["FnArgs"] = treeKindFunctionArguments
+	treeKinds["JoinOp"] = treeKindJoinOperator
+	treeKinds["JoinConstr"] = treeKindJoinConstraint
 }
 
-func toParsetree(code string) (*parsetree.Tree, error) {
+func toParsetree(code string) (*tree, error) {
 	var w wal
 	return w.toParsetree(code)
 }
@@ -70,7 +69,7 @@ type wal struct {
 	tokens []string
 }
 
-func (w *wal) toParsetree(code string) (*parsetree.Tree, error) {
+func (w *wal) toParsetree(code string) (*tree, error) {
 	wt, err := w.parse(code)
 	if err != nil {
 		return nil, err
@@ -78,32 +77,32 @@ func (w *wal) toParsetree(code string) (*parsetree.Tree, error) {
 	return w.convert(wt)
 }
 
-func (w *wal) convert(wt *walTree) (*parsetree.Tree, error) {
+func (w *wal) convert(wt *walTree) (*tree, error) {
 	if wt.id == "@" {
-		// the Tree.Token() will be ignored, so use any lexeme and kind
-		return parsetree.NewTerminal(parsetree.KindToken, token.New([]byte("IGNORED"), token.KindIdentifier)), nil
+		// the tree.tok will be ignored, so use any lexeme and kind
+		return newTerminal(treeKindToken, token.New([]byte("IGNORED"), token.KindIdentifier)), nil
 	}
 	if wt.nonTerminal {
 		k, err := w.kind(wt.id)
 		if err != nil {
 			return nil, err
 		}
-		nt := parsetree.NewNonTerminal(k)
+		nt := newNonTerminal(k)
 		for _, c := range wt.children {
 			pc, err := w.convert(c)
 			if err != nil {
 				return nil, err
 			}
-			nt.AddChild(pc)
+			nt.addChild(pc)
 		}
 		return nt, nil
 	}
 
 	k, err := w.kind(wt.id)
-	return parsetree.NewTerminal(k, token.New([]byte("IGNORED"), token.KindIdentifier)), err
+	return newTerminal(k, token.New([]byte("IGNORED"), token.KindIdentifier)), err
 }
 
-func (w *wal) kind(id string) (parsetree.Kind, error) {
+func (w *wal) kind(id string) (treeKind, error) {
 	k, ok := treeKinds[id]
 	if !ok {
 		return k, fmt.Errorf("unknown kind: %s", id)
