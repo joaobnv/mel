@@ -641,7 +641,7 @@ func (l *Lexer) operator() *token.Token {
 		if eof || !strings.ContainsRune("=>", r) {
 			kind = token.KindGreaterThan
 		} else if r == '=' {
-			kind = token.KindGreaterThanOrEqual
+			kind = token.KindGreaterThanEqual
 			l.r.readRune()
 		} else {
 			kind = token.KindGreaterThanGreaterThan

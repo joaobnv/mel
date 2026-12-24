@@ -6,15 +6,14 @@ import (
 )
 
 func TestToken(t *testing.T) {
-	tok := New([]byte("."), kindDot)
+	tok := New([]byte("."), KindDot)
 	expected := `<".", Dot>`
 	if expected != tok.String() {
 		fmt.Printf("expected %q, got %q", expected, tok.String())
 		t.Fail()
 	}
 
-	k := kind(-1)
-	tok = New(nil, &k)
+	tok = New(nil, Kind(-1))
 	expected = "<-1>"
 	if expected != tok.String() {
 		fmt.Printf("expected %q, got %q", expected, tok.String())
@@ -27,9 +26,9 @@ func TestIsKeyword(t *testing.T) {
 		in   Kind
 		want bool
 	}{
-		{in: kindAbort, want: true}, {in: kindWithout, want: true},
-		{in: kindCascade, want: true}, {in: kindIdentifier, want: false},
-		{in: kind(-1), want: false},
+		{in: KindAbort, want: true}, {in: KindWithout, want: true},
+		{in: KindCascade, want: true}, {in: KindIdentifier, want: false},
+		{in: Kind(-1), want: false},
 	}
 
 	for _, c := range cases {

@@ -1647,7 +1647,7 @@ func (p *Parser) expression5() *tree {
 			p.pushKind(treeKindLessThanOrEqual)
 		} else if p.is(token.KindGreaterThan) {
 			p.pushKind(treeKindGreaterThan)
-		} else if p.is(token.KindGreaterThanOrEqual) {
+		} else if p.is(token.KindGreaterThanEqual) {
 			p.pushKind(treeKindGreaterThanOrEqual)
 		} else {
 			return t

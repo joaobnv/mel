@@ -501,7 +501,7 @@ var kinds = map[string]token.Kind{
 	"LessThanGreaterThan":         token.KindLessThanGreaterThan,
 	"LessThanLessThan":            token.KindLessThanLessThan,
 	"LessThan":                    token.KindLessThan,
-	"GreaterThanEqual":            token.KindGreaterThanOrEqual,
+	"GreaterThanEqual":            token.KindGreaterThanEqual,
 	"GreaterThanGreaterThan":      token.KindGreaterThanGreaterThan,
 	"GreaterThan":                 token.KindGreaterThan,
 	"ExclamationEqual":            token.KindExclamationEqual,

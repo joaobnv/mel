@@ -8,10 +8,8 @@ import (
 
 // Token is a token from the code.
 type Token struct {
-	// Lexeme is the lexeme of the token.
 	Lexeme []byte
-	// Kind is the kind of the token.
-	Kind Kind
+	Kind   Kind
 }
 
 // New creates a Token.
