@@ -2,6 +2,7 @@
 package parsetree
 
 import (
+	"errors"
 	"strconv"
 
 	"github.com/joaobnv/mel/sqlite/v3_46_1/token"
@@ -215,98 +216,49 @@ var kindStrings = []string{
 	"ValuesItem", "ViewName", "When", "WhereClause", "WindowClause", "WindowClauseItem", "WindowDefinition", "WindowName", "WithClause",
 }
 
-// Construction is a construction in SQL grammar.
-type Construction interface {
-	// Kind returns the kind of the terminal.
-	Kind() Kind
-	// SetKind sets the kind of the Construction.
-	SetKind(k Kind)
+// Tree is a parse tree
+type Tree struct {
+	kind     Kind
+	children []*Tree
+	tok      *token.Token
 }
 
-// NonTerminal terminal represents a non terminal in the SQL grammar.
-type NonTerminal interface {
-	Construction
-	// AddChild add a child to the non terminal.
-	AddChild(Construction)
-	// NumberOfChildren returns the number of children of the non terminal.
-	NumberOfChildren() int
-	// Children is a iterator for the children of the non terminal.
-	Children(func(Construction) bool)
+func NewNonTerminal(kind Kind) *Tree {
+	return &Tree{kind: kind}
 }
 
-// NewNonTerminal creates a NonTerminal.
-func NewNonTerminal(kind Kind) NonTerminal {
-	return &nonTerminal{
-		kind: kind,
+func NewTerminal(kind Kind, tok *token.Token) *Tree {
+	return &Tree{kind: kind, tok: tok}
+}
+
+func (t *Tree) Kind() Kind {
+	return t.kind
+}
+
+func (t *Tree) SetKind(k Kind) {
+	t.kind = k
+}
+
+func (t *Tree) AddChild(c *Tree) {
+	if t.tok != nil {
+		panic(errors.New("a terminal cannot have children"))
 	}
+	t.children = append(t.children, c)
 }
 
-// nonTerminal is a non terminal for SQL.
-type nonTerminal struct {
-	// kind is the kind of the tree.
-	kind Kind
-	// children contains the children of this tree.
-	children []Construction
+func (t *Tree) NumberOfChildren() int {
+	return len(t.children)
 }
 
-// Kind returns the kind of the non terminal.
-func (nt *nonTerminal) Kind() Kind {
-	return nt.kind
-}
-
-func (nt *nonTerminal) SetKind(k Kind) {
-	nt.kind = k
-}
-
-// AddChild add a child to nt.
-func (nt *nonTerminal) AddChild(c Construction) {
-	nt.children = append(nt.children, c)
-}
-
-// NumberOfChildren returns the number of children of nt.
-func (nt *nonTerminal) NumberOfChildren() int {
-	return len(nt.children)
-}
-
-// Children is a iterator for the children of nt.
-func (nt *nonTerminal) Children(yield func(Construction) bool) {
-	for i := range nt.children {
-		if !yield(nt.children[i]) {
+// Children is a iterator for the children of t.
+func (t *Tree) Children(yield func(*Tree) bool) {
+	for i := range t.children {
+		if !yield(t.children[i]) {
 			return
 		}
 	}
 }
 
-// Terminal is a terminal of the parse tree.
-type Terminal interface {
-	Construction
-	// Token returns the token of the terminal.
-	Token() *token.Token
-}
-
-// NewLeaf creates a Terminal.
-func NewTerminal(kind Kind, tok *token.Token) Terminal {
-	return &terminal{kind: kind, tok: tok}
-}
-
-// terminal is a terminal of a tree.
-type terminal struct {
-	// kind is the kind of the terminal.
-	kind Kind
-	// tok is the token of the leaf.
-	tok *token.Token
-}
-
-// Kind returns the kind of the terminal.
-func (t *terminal) Kind() Kind {
-	return t.kind
-}
-
-func (t *terminal) SetKind(k Kind) {
-	t.kind = k
-}
-
-// Token returns the token of the terminal.
-func (t *terminal) Token() *token.Token {
+func (t *Tree) Token() *token.Token {
 	return t.tok
 }

@@ -17,7 +17,7 @@ func TestParseTree(t *testing.T) {
 		t.Logf("tr.Kind = %s, want %s", tr.Kind(), KindSQLStatement)
 		t.Fail()
 	}
-	
+
 	tr.SetKind(KindAnd)
 	if tr.Kind() != KindAnd {
 		t.Logf("tr.Kind = %s, want %s", tr.Kind(), KindAnd)
@@ -44,8 +44,8 @@ func TestParseTree(t *testing.T) {
 		t.Logf("cs[1].Kind = %s, want %s", tr.Kind(), KindAnd)
 		t.Fail()
 	}
-	if string(cs[1].(Terminal).Token().Lexeme) != "SELECT" {
-		fmt.Printf("want %q, got %q", "SELECT", string(cs[1].(Terminal).Token().Lexeme))
+	if string(cs[1].Token().Lexeme) != "SELECT" {
+		fmt.Printf("want %q, got %q", "SELECT", string(cs[1].Token().Lexeme))
 		t.Fail()
 	}
 
@@ -83,4 +83,22 @@ func TestKindStringsIsSorted(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestAddChildInTerminal(t *testing.T) {
+	checkPanic := func(t *testing.T) {
+		want := "a terminal cannot have children"
+		switch v := recover(); v := v.(type) {
+		case error:
+			if v.Error() != want {
+				t.Fatalf("got msg %q, want %q", v.Error(), want)
+			}
+		default:
+			t.Fatalf("panic(%T)", v)
+		}
+	}
+	defer checkPanic(t)
+
+	term := NewTerminal(KindToken, token.New([]byte("SELECT"), token.KindSelect))
+	term.AddChild(NewNonTerminal(KindSQLStatement))
 }

@@ -2679,7 +2679,7 @@ func runTestsError(t *testing.T, cases []testCaseError) {
 }
 
 // compare compares parsed with expected. If they are not equal it returns false.
-func compare(code string, comments map[*token.Token][]*token.Token, parsed, expected parsetree.Construction) (string, bool) {
+func compare(code string, comments map[*token.Token][]*token.Token, parsed, expected *parsetree.Tree) (string, bool) {
 	c := newComparator(code, comments)
 	equals := c.compare(parsed, expected)
 	return c.log(), equals
@@ -2710,45 +2710,39 @@ func newComparator(code string, comments map[*token.Token][]*token.Token) *compa
 }
 
 // compare compares parsed with expected. If they are not equal it returns false.
-func (c *comparator) compare(parsed, expected parsetree.Construction) bool {
+func (c *comparator) compare(parsed, expected *parsetree.Tree) bool {
 	if parsed != nil && expected != nil {
-		switch p := parsed.(type) {
-		case parsetree.NonTerminal:
-			e, ok := expected.(parsetree.NonTerminal)
-			if !ok {
+		if parsed.Token() == nil {
+			if expected.Token() != nil {
 				fmt.Fprintf(c.tw, "%s%s\t%s%s\t",
 					strings.Repeat(c.indent, c.indentLevel), parsed.Kind(),
 					strings.Repeat(c.indent, c.indentLevel), expected.Kind(),
 				)
-				fmt.Fprintf(c.tw, "%T ≠ %T\n", parsed, expected)
+				fmt.Fprint(c.tw, "NonTerminal ≠ Terminal\n")
 				return false
 			}
 
-			return c.compareNonTerminals(p, e)
-		case parsetree.Terminal:
-			e, ok := expected.(parsetree.Terminal)
-			if !ok {
+			return c.compareNonTerminals(parsed, expected)
+		} else {
+			if expected.Token() == nil {
 				fmt.Fprintf(c.tw, "%s%s\t%s%s\t",
 					strings.Repeat(c.indent, c.indentLevel), parsed.Kind(),
 					strings.Repeat(c.indent, c.indentLevel), expected.Kind(),
 				)
-				fmt.Fprintf(c.tw, "%T ≠ %T\n", parsed, expected)
+				fmt.Fprint(c.tw, "Terminal ≠ NonTerminal\n")
 				return false
 			}
 
-			return c.compareTerminals(p, e)
-		default:
-			panic(fmt.Errorf("unknown type: %T", p))
+			return c.compareTerminals(parsed, expected)
 		}
 	} else if parsed != nil && expected == nil {
 		fmt.Fprintf(c.tw, "%s%s\t%s<nil>\t\n", strings.Repeat(c.indent, c.indentLevel), parsed.Kind(), strings.Repeat(c.indent, c.indentLevel))
 
-		nt, ok := parsed.(parsetree.NonTerminal)
-		if !ok {
+		if parsed.Token() != nil {
 			return false
 		}
 
-		for child := range nt.Children {
+		for child := range parsed.Children {
 			c.indentLevel++
 			c.compare(child, nil)
 			c.indentLevel--
@@ -2757,12 +2751,11 @@ func (c *comparator) compare(parsed, expected parsetree.Construction) bool {
 	} else if parsed == nil && expected != nil {
 		fmt.Fprintf(c.tw, "%s<nil>\t%s%s\t\n", strings.Repeat(c.indent, c.indentLevel), strings.Repeat(c.indent, c.indentLevel), expected.Kind())
 
-		nt, ok := expected.(parsetree.NonTerminal)
-		if !ok {
+		if expected.Token() != nil {
 			return false
 		}
 
-		for child := range nt.Children {
+		for child := range expected.Children {
 			c.indentLevel++
 			c.compare(nil, child)
 			c.indentLevel--
@@ -2774,7 +2767,7 @@ func (c *comparator) compare(parsed, expected parsetree.Construction) bool {
 }
 
 // compareNonTerminals compares non terminals.
-func (c *comparator) compareNonTerminals(parsed, expected parsetree.NonTerminal) bool {
+func (c *comparator) compareNonTerminals(parsed, expected *parsetree.Tree) bool {
 	fmt.Fprintf(c.tw, "%s%s\t%s%s\t",
 		strings.Repeat(c.indent, c.indentLevel), parsed.Kind(),
 		strings.Repeat(c.indent, c.indentLevel), expected.Kind(),
@@ -2814,7 +2807,7 @@ func (c *comparator) compareNonTerminals(parsed, expected parsetree.NonTerminal)
 }
 
 // compareTerminals compares terminals.
-func (c *comparator) compareTerminals(parsed, expected parsetree.Terminal) bool {
+func (c *comparator) compareTerminals(parsed, expected *parsetree.Tree) bool {
 	fmt.Fprintf(c.tw, "%s%s\t%s%s\t",
 		strings.Repeat(c.indent, c.indentLevel), parsed.Kind(),
 		strings.Repeat(c.indent, c.indentLevel), expected.Kind(),

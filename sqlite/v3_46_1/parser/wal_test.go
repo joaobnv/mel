@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/joaobnv/mel/sqlite/v3_46_1/parsetree"
+	"github.com/joaobnv/mel/sqlite/v3_46_1/token"
 )
 
 // treeKinds maps a identifier, in the language of specifying the parse tree, to your corresponding
@@ -33,7 +34,7 @@ func init() {
 	treeKinds["JoinConstr"] = parsetree.KindJoinConstraint
 }
 
-func toParsetree(code string) (parsetree.Construction, error) {
+func toParsetree(code string) (*parsetree.Tree, error) {
 	var w wal
 	return w.toParsetree(code)
 }
@@ -69,7 +70,7 @@ type wal struct {
 	tokens []string
 }
 
-func (w *wal) toParsetree(code string) (parsetree.Construction, error) {
+func (w *wal) toParsetree(code string) (*parsetree.Tree, error) {
 	wt, err := w.parse(code)
 	if err != nil {
 		return nil, err
@@ -77,9 +78,10 @@ func (w *wal) toParsetree(code string) (parsetree.Construction, error) {
 	return w.convert(wt)
 }
 
-func (w *wal) convert(wt *walTree) (parsetree.Construction, error) {
+func (w *wal) convert(wt *walTree) (*parsetree.Tree, error) {
 	if wt.id == "@" {
-		return parsetree.NewTerminal(parsetree.KindToken, nil), nil
+		// the Tree.Token() will be ignored, so use any lexeme and kind
+		return parsetree.NewTerminal(parsetree.KindToken, token.New([]byte("IGNORED"), token.KindIdentifier)), nil
 	}
 	if wt.nonTerminal {
 		k, err := w.kind(wt.id)
@@ -98,7 +100,7 @@ func (w *wal) convert(wt *walTree) (parsetree.Construction, error) {
 	}
 
 	k, err := w.kind(wt.id)
-	return parsetree.NewTerminal(k, nil), err
+	return parsetree.NewTerminal(k, token.New([]byte("IGNORED"), token.KindIdentifier)), err
 }
 
 func (w *wal) kind(id string) (parsetree.Kind, error) {
