@@ -1,5 +1,4 @@
-// This package deals with tokens.
-package token
+package lexer
 
 import (
 	"strconv"
@@ -9,11 +8,11 @@ import (
 // Token is a token from the code.
 type Token struct {
 	Lexeme string
-	Kind   Kind
+	Kind   TokenKind
 }
 
-// New creates a Token.
-func New(lexeme string, kind Kind) *Token {
+// NewToken creates a Token.
+func NewToken(lexeme string, kind TokenKind) *Token {
 	return &Token{Lexeme: lexeme, Kind: kind}
 }
 

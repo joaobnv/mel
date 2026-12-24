@@ -4,7 +4,7 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/joaobnv/mel/sqlite/v3_46_1/token"
+	"github.com/joaobnv/mel/sqlite/v3_46_1/lexer"
 )
 
 // treeKind is the kind of the tree.
@@ -219,14 +219,14 @@ var kindStrings = []string{
 type tree struct {
 	kind     treeKind
 	children []*tree
-	tok      *token.Token
+	tok      *lexer.Token
 }
 
 func newNonTerminal(kind treeKind) *tree {
 	return &tree{kind: kind}
 }
 
-func newTerminal(kind treeKind, tok *token.Token) *tree {
+func newTerminal(kind treeKind, tok *lexer.Token) *tree {
 	return &tree{kind: kind, tok: tok}
 }
 

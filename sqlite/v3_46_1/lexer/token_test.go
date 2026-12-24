@@ -1,4 +1,4 @@
-package token
+package lexer
 
 import (
 	"fmt"
@@ -6,14 +6,14 @@ import (
 )
 
 func TestToken(t *testing.T) {
-	tok := New(".", KindDot)
+	tok := NewToken(".", TokenKindDot)
 	expected := `<".", Dot>`
 	if expected != tok.String() {
 		fmt.Printf("expected %q, got %q", expected, tok.String())
 		t.Fail()
 	}
 
-	tok = New("", Kind(-1))
+	tok = NewToken("", TokenKind(-1))
 	expected = "<-1>"
 	if expected != tok.String() {
 		fmt.Printf("expected %q, got %q", expected, tok.String())
@@ -23,12 +23,12 @@ func TestToken(t *testing.T) {
 
 func TestIsKeyword(t *testing.T) {
 	cases := []struct {
-		in   Kind
+		in   TokenKind
 		want bool
 	}{
-		{in: KindAbort, want: true}, {in: KindWithout, want: true},
-		{in: KindCascade, want: true}, {in: KindIdentifier, want: false},
-		{in: Kind(-1), want: false},
+		{in: TokenKindAbort, want: true}, {in: TokenKindWithout, want: true},
+		{in: TokenKindCascade, want: true}, {in: TokenKindIdentifier, want: false},
+		{in: TokenKind(-1), want: false},
 	}
 
 	for _, c := range cases {

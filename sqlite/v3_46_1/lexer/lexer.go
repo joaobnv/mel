@@ -6,162 +6,160 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
-
-	"github.com/joaobnv/mel/sqlite/v3_46_1/token"
 )
 
-// keywords is a map from the keywords of the language to the kind of the keyword token.
-var keywords = map[string]token.Kind{
-	"ABORT":             token.KindAbort,
-	"ACTION":            token.KindAction,
-	"ADD":               token.KindAdd,
-	"AFTER":             token.KindAfter,
-	"ALL":               token.KindAll,
-	"ALTER":             token.KindAlter,
-	"ALWAYS":            token.KindAlways,
-	"ANALYZE":           token.KindAnalyze,
-	"AND":               token.KindAnd,
-	"AS":                token.KindAs,
-	"ASC":               token.KindAsc,
-	"ATTACH":            token.KindAttach,
-	"AUTOINCREMENT":     token.KindAutoincrement,
-	"BEFORE":            token.KindBefore,
-	"BEGIN":             token.KindBegin,
-	"BETWEEN":           token.KindBetween,
-	"BY":                token.KindBy,
-	"CASCADE":           token.KindCascade,
-	"CASE":              token.KindCase,
-	"CAST":              token.KindCast,
-	"CHECK":             token.KindCheck,
-	"COLLATE":           token.KindCollate,
-	"COLUMN":            token.KindColumn,
-	"COMMIT":            token.KindCommit,
-	"CONFLICT":          token.KindConflict,
-	"CONSTRAINT":        token.KindConstraint,
-	"CREATE":            token.KindCreate,
-	"CROSS":             token.KindCross,
-	"CURRENT":           token.KindCurrent,
-	"CURRENT_DATE":      token.KindCurrentDate,
-	"CURRENT_TIME":      token.KindCurrentTime,
-	"CURRENT_TIMESTAMP": token.KindCurrentTimestamp,
-	"DATABASE":          token.KindDatabase,
-	"DEFAULT":           token.KindDefault,
-	"DEFERRABLE":        token.KindDeferrable,
-	"DEFERRED":          token.KindDeferred,
-	"DELETE":            token.KindDelete,
-	"DESC":              token.KindDesc,
-	"DETACH":            token.KindDetach,
-	"DISTINCT":          token.KindDistinct,
-	"DO":                token.KindDo,
-	"DROP":              token.KindDrop,
-	"EACH":              token.KindEach,
-	"ELSE":              token.KindElse,
-	"END":               token.KindEnd,
-	"ESCAPE":            token.KindEscape,
-	"EXCEPT":            token.KindExcept,
-	"EXCLUDE":           token.KindExclude,
-	"EXCLUSIVE":         token.KindExclusive,
-	"EXISTS":            token.KindExists,
-	"EXPLAIN":           token.KindExplain,
-	"FAIL":              token.KindFail,
-	"FILTER":            token.KindFilter,
-	"FIRST":             token.KindFirst,
-	"FOLLOWING":         token.KindFollowing,
-	"FOR":               token.KindFor,
-	"FOREIGN":           token.KindForeign,
-	"FROM":              token.KindFrom,
-	"FULL":              token.KindFull,
-	"GENERATED":         token.KindGenerated,
-	"GLOB":              token.KindGlob,
-	"GROUP":             token.KindGroup,
-	"GROUPS":            token.KindGroups,
-	"HAVING":            token.KindHaving,
-	"IF":                token.KindIf,
-	"IGNORE":            token.KindIgnore,
-	"IMMEDIATE":         token.KindImmediate,
-	"IN":                token.KindIn,
-	"INDEX":             token.KindIndex,
-	"INDEXED":           token.KindIndexed,
-	"INITIALLY":         token.KindInitially,
-	"INNER":             token.KindInner,
-	"INSERT":            token.KindInsert,
-	"INSTEAD":           token.KindInstead,
-	"INTERSECT":         token.KindIntersect,
-	"INTO":              token.KindInto,
-	"IS":                token.KindIs,
-	"ISNULL":            token.KindIsnull,
-	"JOIN":              token.KindJoin,
-	"KEY":               token.KindKey,
-	"LAST":              token.KindLast,
-	"LEFT":              token.KindLeft,
-	"LIKE":              token.KindLike,
-	"LIMIT":             token.KindLimit,
-	"MATCH":             token.KindMatch,
-	"MATERIALIZED":      token.KindMaterialized,
-	"NATURAL":           token.KindNatural,
-	"NO":                token.KindNo,
-	"NOT":               token.KindNot,
-	"NOTHING":           token.KindNothing,
-	"NOTNULL":           token.KindNotnull,
-	"NULL":              token.KindNull,
-	"NULLS":             token.KindNulls,
-	"OF":                token.KindOf,
-	"OFFSET":            token.KindOffset,
-	"ON":                token.KindOn,
-	"OR":                token.KindOr,
-	"ORDER":             token.KindOrder,
-	"OTHERS":            token.KindOthers,
-	"OUTER":             token.KindOuter,
-	"OVER":              token.KindOver,
-	"PARTITION":         token.KindPartition,
-	"PLAN":              token.KindPlan,
-	"PRAGMA":            token.KindPragma,
-	"PRECEDING":         token.KindPreceding,
-	"PRIMARY":           token.KindPrimary,
-	"QUERY":             token.KindQuery,
-	"RAISE":             token.KindRaise,
-	"RANGE":             token.KindRange,
-	"RECURSIVE":         token.KindRecursive,
-	"REFERENCES":        token.KindReferences,
-	"REGEXP":            token.KindRegexp,
-	"REINDEX":           token.KindReindex,
-	"RELEASE":           token.KindRelease,
-	"RENAME":            token.KindRename,
-	"REPLACE":           token.KindReplace,
-	"RESTRICT":          token.KindRestrict,
-	"RETURNING":         token.KindReturning,
-	"RIGHT":             token.KindRight,
-	"ROLLBACK":          token.KindRollback,
-	"ROW":               token.KindRow,
-	"ROWID":             token.KindRowId,
-	"ROWS":              token.KindRows,
-	"SAVEPOINT":         token.KindSavepoint,
-	"SELECT":            token.KindSelect,
-	"SET":               token.KindSet,
-	"STORED":            token.KindStored,
-	"STRICT":            token.KindStrict,
-	"TABLE":             token.KindTable,
-	"TEMP":              token.KindTemp,
-	"TEMPORARY":         token.KindTemporary,
-	"THEN":              token.KindThen,
-	"TIES":              token.KindTies,
-	"TO":                token.KindTo,
-	"TRANSACTION":       token.KindTransaction,
-	"TRIGGER":           token.KindTrigger,
-	"UNBOUNDED":         token.KindUnbounded,
-	"UNION":             token.KindUnion,
-	"UNIQUE":            token.KindUnique,
-	"UPDATE":            token.KindUpdate,
-	"USING":             token.KindUsing,
-	"VACUUM":            token.KindVacuum,
-	"VALUES":            token.KindValues,
-	"VIEW":              token.KindView,
-	"VIRTUAL":           token.KindVirtual,
-	"WHEN":              token.KindWhen,
-	"WHERE":             token.KindWhere,
-	"WINDOW":            token.KindWindow,
-	"WITH":              token.KindWith,
-	"WITHOUT":           token.KindWithout,
+// keywords is a map from the keywords of the language to the kind of the keyword
+var keywords = map[string]TokenKind{
+	"ABORT":             TokenKindAbort,
+	"ACTION":            TokenKindAction,
+	"ADD":               TokenKindAdd,
+	"AFTER":             TokenKindAfter,
+	"ALL":               TokenKindAll,
+	"ALTER":             TokenKindAlter,
+	"ALWAYS":            TokenKindAlways,
+	"ANALYZE":           TokenKindAnalyze,
+	"AND":               TokenKindAnd,
+	"AS":                TokenKindAs,
+	"ASC":               TokenKindAsc,
+	"ATTACH":            TokenKindAttach,
+	"AUTOINCREMENT":     TokenKindAutoincrement,
+	"BEFORE":            TokenKindBefore,
+	"BEGIN":             TokenKindBegin,
+	"BETWEEN":           TokenKindBetween,
+	"BY":                TokenKindBy,
+	"CASCADE":           TokenKindCascade,
+	"CASE":              TokenKindCase,
+	"CAST":              TokenKindCast,
+	"CHECK":             TokenKindCheck,
+	"COLLATE":           TokenKindCollate,
+	"COLUMN":            TokenKindColumn,
+	"COMMIT":            TokenKindCommit,
+	"CONFLICT":          TokenKindConflict,
+	"CONSTRAINT":        TokenKindConstraint,
+	"CREATE":            TokenKindCreate,
+	"CROSS":             TokenKindCross,
+	"CURRENT":           TokenKindCurrent,
+	"CURRENT_DATE":      TokenKindCurrentDate,
+	"CURRENT_TIME":      TokenKindCurrentTime,
+	"CURRENT_TIMESTAMP": TokenKindCurrentTimestamp,
+	"DATABASE":          TokenKindDatabase,
+	"DEFAULT":           TokenKindDefault,
+	"DEFERRABLE":        TokenKindDeferrable,
+	"DEFERRED":          TokenKindDeferred,
+	"DELETE":            TokenKindDelete,
+	"DESC":              TokenKindDesc,
+	"DETACH":            TokenKindDetach,
+	"DISTINCT":          TokenKindDistinct,
+	"DO":                TokenKindDo,
+	"DROP":              TokenKindDrop,
+	"EACH":              TokenKindEach,
+	"ELSE":              TokenKindElse,
+	"END":               TokenKindEnd,
+	"ESCAPE":            TokenKindEscape,
+	"EXCEPT":            TokenKindExcept,
+	"EXCLUDE":           TokenKindExclude,
+	"EXCLUSIVE":         TokenKindExclusive,
+	"EXISTS":            TokenKindExists,
+	"EXPLAIN":           TokenKindExplain,
+	"FAIL":              TokenKindFail,
+	"FILTER":            TokenKindFilter,
+	"FIRST":             TokenKindFirst,
+	"FOLLOWING":         TokenKindFollowing,
+	"FOR":               TokenKindFor,
+	"FOREIGN":           TokenKindForeign,
+	"FROM":              TokenKindFrom,
+	"FULL":              TokenKindFull,
+	"GENERATED":         TokenKindGenerated,
+	"GLOB":              TokenKindGlob,
+	"GROUP":             TokenKindGroup,
+	"GROUPS":            TokenKindGroups,
+	"HAVING":            TokenKindHaving,
+	"IF":                TokenKindIf,
+	"IGNORE":            TokenKindIgnore,
+	"IMMEDIATE":         TokenKindImmediate,
+	"IN":                TokenKindIn,
+	"INDEX":             TokenKindIndex,
+	"INDEXED":           TokenKindIndexed,
+	"INITIALLY":         TokenKindInitially,
+	"INNER":             TokenKindInner,
+	"INSERT":            TokenKindInsert,
+	"INSTEAD":           TokenKindInstead,
+	"INTERSECT":         TokenKindIntersect,
+	"INTO":              TokenKindInto,
+	"IS":                TokenKindIs,
+	"ISNULL":            TokenKindIsnull,
+	"JOIN":              TokenKindJoin,
+	"KEY":               TokenKindKey,
+	"LAST":              TokenKindLast,
+	"LEFT":              TokenKindLeft,
+	"LIKE":              TokenKindLike,
+	"LIMIT":             TokenKindLimit,
+	"MATCH":             TokenKindMatch,
+	"MATERIALIZED":      TokenKindMaterialized,
+	"NATURAL":           TokenKindNatural,
+	"NO":                TokenKindNo,
+	"NOT":               TokenKindNot,
+	"NOTHING":           TokenKindNothing,
+	"NOTNULL":           TokenKindNotnull,
+	"NULL":              TokenKindNull,
+	"NULLS":             TokenKindNulls,
+	"OF":                TokenKindOf,
+	"OFFSET":            TokenKindOffset,
+	"ON":                TokenKindOn,
+	"OR":                TokenKindOr,
+	"ORDER":             TokenKindOrder,
+	"OTHERS":            TokenKindOthers,
+	"OUTER":             TokenKindOuter,
+	"OVER":              TokenKindOver,
+	"PARTITION":         TokenKindPartition,
+	"PLAN":              TokenKindPlan,
+	"PRAGMA":            TokenKindPragma,
+	"PRECEDING":         TokenKindPreceding,
+	"PRIMARY":           TokenKindPrimary,
+	"QUERY":             TokenKindQuery,
+	"RAISE":             TokenKindRaise,
+	"RANGE":             TokenKindRange,
+	"RECURSIVE":         TokenKindRecursive,
+	"REFERENCES":        TokenKindReferences,
+	"REGEXP":            TokenKindRegexp,
+	"REINDEX":           TokenKindReindex,
+	"RELEASE":           TokenKindRelease,
+	"RENAME":            TokenKindRename,
+	"REPLACE":           TokenKindReplace,
+	"RESTRICT":          TokenKindRestrict,
+	"RETURNING":         TokenKindReturning,
+	"RIGHT":             TokenKindRight,
+	"ROLLBACK":          TokenKindRollback,
+	"ROW":               TokenKindRow,
+	"ROWID":             TokenKindRowId,
+	"ROWS":              TokenKindRows,
+	"SAVEPOINT":         TokenKindSavepoint,
+	"SELECT":            TokenKindSelect,
+	"SET":               TokenKindSet,
+	"STORED":            TokenKindStored,
+	"STRICT":            TokenKindStrict,
+	"TABLE":             TokenKindTable,
+	"TEMP":              TokenKindTemp,
+	"TEMPORARY":         TokenKindTemporary,
+	"THEN":              TokenKindThen,
+	"TIES":              TokenKindTies,
+	"TO":                TokenKindTo,
+	"TRANSACTION":       TokenKindTransaction,
+	"TRIGGER":           TokenKindTrigger,
+	"UNBOUNDED":         TokenKindUnbounded,
+	"UNION":             TokenKindUnion,
+	"UNIQUE":            TokenKindUnique,
+	"UPDATE":            TokenKindUpdate,
+	"USING":             TokenKindUsing,
+	"VACUUM":            TokenKindVacuum,
+	"VALUES":            TokenKindValues,
+	"VIEW":              TokenKindView,
+	"VIRTUAL":           TokenKindVirtual,
+	"WHEN":              TokenKindWhen,
+	"WHERE":             TokenKindWhere,
+	"WINDOW":            TokenKindWindow,
+	"WITH":              TokenKindWith,
+	"WITHOUT":           TokenKindWithout,
 }
 
 // Lexer is a lexical scanner
@@ -175,11 +173,11 @@ func New(code []byte) *Lexer {
 	return &Lexer{r: newReader(code)}
 }
 
-// Next returns the next token.
-func (l *Lexer) Next() *token.Token {
+// Next returns the next
+func (l *Lexer) Next() *Token {
 	rs, _ := l.r.peekNRunes(2)
 	if len(rs) == 0 {
-		return token.New("", token.KindEOF)
+		return NewToken("", TokenKindEOF)
 	}
 
 	if len(rs) == 2 && (rs[0] == 'x' || rs[0] == 'X') && rs[1] == '\'' {
@@ -214,7 +212,7 @@ func (l *Lexer) Next() *token.Token {
 }
 
 // blob scans a blob.
-func (l *Lexer) blob() *token.Token {
+func (l *Lexer) blob() *Token {
 	var (
 		eof bool
 		r   rune
@@ -227,18 +225,18 @@ func (l *Lexer) blob() *token.Token {
 			break
 		}
 		if !l.isHexadecimal(r) {
-			return token.New(l.r.slice(offsetStart, l.r.getOffset()), token.KindErrorBlobNotHexadecimal)
+			return NewToken(l.r.slice(offsetStart, l.r.getOffset()), TokenKindErrorBlobNotHexadecimal)
 		}
 	}
 	lexeme := l.r.slice(offsetStart, l.r.getOffset())
 	if eof {
-		return token.New(lexeme, token.KindErrorUnexpectedEOF)
+		return NewToken(lexeme, TokenKindErrorUnexpectedEOF)
 	}
-	return token.New(lexeme, token.KindBlob)
+	return NewToken(lexeme, TokenKindBlob)
 }
 
 // word scans a keyword or an identifier.
-func (l *Lexer) word() *token.Token {
+func (l *Lexer) word() *Token {
 	offsetStart := l.r.getOffset()
 	r, _ := l.r.readRune()
 	if l.isAlphabetic(r) {
@@ -253,9 +251,9 @@ func (l *Lexer) word() *token.Token {
 		}
 		lexeme := l.r.slice(offsetStart, l.r.getOffset())
 		if kind, isKeyword := keywords[strings.ToUpper(string(lexeme))]; isKeyword {
-			return token.New(lexeme, kind)
+			return NewToken(lexeme, kind)
 		}
-		return token.New(lexeme, token.KindIdentifier)
+		return NewToken(lexeme, TokenKindIdentifier)
 	} else if r == '"' {
 		var eof bool
 		for r, eof = l.r.readRune(); !eof; r, eof = l.r.readRune() {
@@ -268,9 +266,9 @@ func (l *Lexer) word() *token.Token {
 		}
 		lexeme := l.r.slice(offsetStart, l.r.getOffset())
 		if eof {
-			return token.New(lexeme, token.KindErrorUnexpectedEOF)
+			return NewToken(lexeme, TokenKindErrorUnexpectedEOF)
 		}
-		return token.New(lexeme, token.KindIdentifier)
+		return NewToken(lexeme, TokenKindIdentifier)
 	} else if r == '[' {
 		var eof bool
 		for r, eof = l.r.readRune(); !eof; r, eof = l.r.readRune() {
@@ -280,9 +278,9 @@ func (l *Lexer) word() *token.Token {
 		}
 		lexeme := l.r.slice(offsetStart, l.r.getOffset())
 		if eof {
-			return token.New(lexeme, token.KindErrorUnexpectedEOF)
+			return NewToken(lexeme, TokenKindErrorUnexpectedEOF)
 		}
-		return token.New(lexeme, token.KindIdentifier)
+		return NewToken(lexeme, TokenKindIdentifier)
 	} else { // r == '`'
 		var eof bool
 		for r, eof = l.r.readRune(); !eof; r, eof = l.r.readRune() {
@@ -295,14 +293,14 @@ func (l *Lexer) word() *token.Token {
 		}
 		lexeme := l.r.slice(offsetStart, l.r.getOffset())
 		if eof {
-			return token.New(lexeme, token.KindErrorUnexpectedEOF)
+			return NewToken(lexeme, TokenKindErrorUnexpectedEOF)
 		}
-		return token.New(lexeme, token.KindIdentifier)
+		return NewToken(lexeme, TokenKindIdentifier)
 	}
 }
 
 // string scans a string.
-func (l *Lexer) string() *token.Token {
+func (l *Lexer) string() *Token {
 	var (
 		eof bool
 		r   rune
@@ -319,19 +317,19 @@ func (l *Lexer) string() *token.Token {
 	}
 	lexeme := l.r.slice(offsetStart, l.r.getOffset())
 	if eof {
-		return token.New(lexeme, token.KindErrorUnexpectedEOF)
+		return NewToken(lexeme, TokenKindErrorUnexpectedEOF)
 	}
-	return token.New(lexeme, token.KindString)
+	return NewToken(lexeme, TokenKindString)
 }
 
 // BUG: number starting with '0' causes a panic.
 // numeric scans a numeric literal.
-func (l *Lexer) numeric() *token.Token {
+func (l *Lexer) numeric() *Token {
 	offsetStart := l.r.getOffset()
 	rs, _ := l.r.peekNRunes(2)
 	if (l.isNumeric(rs[0]) && rs[0] != '0') || (l.isNumeric(rs[0]) && rs[1] != 'x' && rs[1] != 'X') {
 		if l.numericDigits() {
-			return token.New(l.r.slice(offsetStart, l.r.getOffset()), token.KindNumeric)
+			return NewToken(l.r.slice(offsetStart, l.r.getOffset()), TokenKindNumeric)
 		}
 
 		r, _ := l.r.peekRune()
@@ -339,28 +337,28 @@ func (l *Lexer) numeric() *token.Token {
 			l.r.readRune()
 			r, eof := l.r.peekRune()
 			if eof || !l.isNumeric(r) {
-				return token.New(l.r.slice(offsetStart, l.r.getOffset()), token.KindNumeric)
+				return NewToken(l.r.slice(offsetStart, l.r.getOffset()), TokenKindNumeric)
 			}
 			if l.numericDigits() {
-				return token.New(l.r.slice(offsetStart, l.r.getOffset()), token.KindNumeric)
+				return NewToken(l.r.slice(offsetStart, l.r.getOffset()), TokenKindNumeric)
 			}
 		}
 
 		l.numericExponentialPart()
-		return token.New(l.r.slice(offsetStart, l.r.getOffset()), token.KindNumeric)
+		return NewToken(l.r.slice(offsetStart, l.r.getOffset()), TokenKindNumeric)
 	} else if rs[0] == '.' {
 		l.r.readRune()
 		if l.numericDigits() {
-			return token.New(l.r.slice(offsetStart, l.r.getOffset()), token.KindNumeric)
+			return NewToken(l.r.slice(offsetStart, l.r.getOffset()), TokenKindNumeric)
 		}
 
 		l.numericExponentialPart()
-		return token.New(l.r.slice(offsetStart, l.r.getOffset()), token.KindNumeric)
+		return NewToken(l.r.slice(offsetStart, l.r.getOffset()), TokenKindNumeric)
 	} else { // len(rs) == 2 && rs[0] == '0' && (rs[1] == 'x' || rs[1] == 'X') {
 		l.r.readRune()
 		l.r.readRune()
 		l.numericHexDigits()
-		return token.New(l.r.slice(offsetStart, l.r.getOffset()), token.KindNumeric)
+		return NewToken(l.r.slice(offsetStart, l.r.getOffset()), TokenKindNumeric)
 	}
 }
 
@@ -439,7 +437,7 @@ func (l *Lexer) isStartOfNumericExponentialPart() (is bool) {
 }
 
 // sqlComment scans a SQL-style comment.
-func (l *Lexer) sqlComment() *token.Token {
+func (l *Lexer) sqlComment() *Token {
 	offsetStart := l.r.getOffset()
 	l.r.readRune()
 	l.r.readRune()
@@ -449,11 +447,11 @@ func (l *Lexer) sqlComment() *token.Token {
 			break
 		}
 	}
-	return token.New(l.r.slice(offsetStart, l.r.getOffset()), token.KindSQLComment)
+	return NewToken(l.r.slice(offsetStart, l.r.getOffset()), TokenKindSQLComment)
 }
 
 // cComment scans a C-style comment.
-func (l *Lexer) cComment() *token.Token {
+func (l *Lexer) cComment() *Token {
 	offsetStart := l.r.getOffset()
 	l.r.readRune()
 	l.r.readRune()
@@ -471,11 +469,11 @@ func (l *Lexer) cComment() *token.Token {
 			break
 		}
 	}
-	return token.New(l.r.slice(offsetStart, l.r.getOffset()), token.KindCComment)
+	return NewToken(l.r.slice(offsetStart, l.r.getOffset()), TokenKindCComment)
 }
 
 // questionVariable scans a question variable.
-func (l *Lexer) questionVariable() *token.Token {
+func (l *Lexer) questionVariable() *Token {
 	var r rune
 	var eof bool
 	offsetStart := l.r.getOffset()
@@ -488,61 +486,61 @@ func (l *Lexer) questionVariable() *token.Token {
 	if !eof {
 		l.r.unreadRune()
 	}
-	return token.New(l.r.slice(offsetStart, l.r.getOffset()), token.KindQuestionVariable)
+	return NewToken(l.r.slice(offsetStart, l.r.getOffset()), TokenKindQuestionVariable)
 }
 
 // colonVariable scans a colon variable.
-func (l *Lexer) colonVariable() *token.Token {
+func (l *Lexer) colonVariable() *Token {
 	var r rune
 	var eof bool
 	offsetStart := l.r.getOffset()
 	l.r.readRune()
 	if r, eof = l.r.peekRune(); eof {
-		return token.New(l.r.slice(offsetStart, l.r.getOffset()), token.KindErrorUnexpectedEOF)
+		return NewToken(l.r.slice(offsetStart, l.r.getOffset()), TokenKindErrorUnexpectedEOF)
 	} else if !l.isAlphanumeric(r) && r != '$' {
-		return token.New(l.r.slice(offsetStart, l.r.getOffset()), token.KindErrorInvalidCharacterAfter)
+		return NewToken(l.r.slice(offsetStart, l.r.getOffset()), TokenKindErrorInvalidCharacterAfter)
 	}
 
-	kind := l.parameterName(token.KindColonVariable)
+	kind := l.parameterName(TokenKindColonVariable)
 
-	return token.New(l.r.slice(offsetStart, l.r.getOffset()), kind)
+	return NewToken(l.r.slice(offsetStart, l.r.getOffset()), kind)
 }
 
 // atVariable scans an at variable.
-func (l *Lexer) atVariable() *token.Token {
+func (l *Lexer) atVariable() *Token {
 	var r rune
 	var eof bool
 	offsetStart := l.r.getOffset()
 	l.r.readRune()
 	if r, eof = l.r.peekRune(); eof {
-		return token.New(l.r.slice(offsetStart, l.r.getOffset()), token.KindErrorUnexpectedEOF)
+		return NewToken(l.r.slice(offsetStart, l.r.getOffset()), TokenKindErrorUnexpectedEOF)
 	} else if !l.isAlphanumeric(r) && r != '$' {
-		return token.New(l.r.slice(offsetStart, l.r.getOffset()), token.KindErrorInvalidCharacterAfter)
+		return NewToken(l.r.slice(offsetStart, l.r.getOffset()), TokenKindErrorInvalidCharacterAfter)
 	}
 
-	kind := l.parameterName(token.KindAtVariable)
+	kind := l.parameterName(TokenKindAtVariable)
 
-	return token.New(l.r.slice(offsetStart, l.r.getOffset()), kind)
+	return NewToken(l.r.slice(offsetStart, l.r.getOffset()), kind)
 }
 
 // dollarVariable scans a dollar variable.
-func (l *Lexer) dollarVariable() *token.Token {
+func (l *Lexer) dollarVariable() *Token {
 	var r rune
 	var eof bool
 	offsetStart := l.r.getOffset()
 	l.r.readRune()
 	if r, eof = l.r.peekRune(); eof {
-		return token.New(l.r.slice(offsetStart, l.r.getOffset()), token.KindErrorUnexpectedEOF)
+		return NewToken(l.r.slice(offsetStart, l.r.getOffset()), TokenKindErrorUnexpectedEOF)
 	} else if !l.isAlphanumeric(r) && r != '$' {
-		return token.New(l.r.slice(offsetStart, l.r.getOffset()), token.KindErrorInvalidCharacterAfter)
+		return NewToken(l.r.slice(offsetStart, l.r.getOffset()), TokenKindErrorInvalidCharacterAfter)
 	}
 
-	kind := l.parameterName(token.KindDollarVariable)
+	kind := l.parameterName(TokenKindDollarVariable)
 
-	return token.New(l.r.slice(offsetStart, l.r.getOffset()), kind)
+	return NewToken(l.r.slice(offsetStart, l.r.getOffset()), kind)
 }
 
-func (l *Lexer) parameterName(k token.Kind) token.Kind {
+func (l *Lexer) parameterName(k TokenKind) TokenKind {
 	for r, eof := l.r.readRune(); !eof; r, eof = l.r.readRune() {
 		if r == ':' {
 			pr, peof := l.r.peekRune()
@@ -560,7 +558,7 @@ func (l *Lexer) parameterName(k token.Kind) token.Kind {
 				}
 			}
 			if eof2 {
-				return token.KindErrorUnexpectedEOF
+				return TokenKindErrorUnexpectedEOF
 			}
 			break
 		} else if !l.isAlphanumeric(r) && r != '$' {
@@ -573,106 +571,106 @@ func (l *Lexer) parameterName(k token.Kind) token.Kind {
 }
 
 // operator scans an operator.
-func (l *Lexer) operator() *token.Token {
+func (l *Lexer) operator() *Token {
 	offsetStart := l.r.getOffset()
 	r, _ := l.r.readRune()
 	rs, _ := l.r.peekNRunes(2)
-	var kind token.Kind
+	var kind TokenKind
 	switch r {
 	case '-':
 		if len(rs) > 0 && rs[0] == '>' {
 			if len(rs) > 1 && rs[1] == '>' {
-				kind = token.KindMinusGreaterThanGreaterThan
+				kind = TokenKindMinusGreaterThanGreaterThan
 				l.r.readRune()
 				l.r.readRune()
 			} else {
-				kind = token.KindMinusGreaterThan
+				kind = TokenKindMinusGreaterThan
 				l.r.readRune()
 			}
 		} else {
-			kind = token.KindMinus
+			kind = TokenKindMinus
 		}
 	case '(':
-		kind = token.KindLeftParen
+		kind = TokenKindLeftParen
 	case ')':
-		kind = token.KindRightParen
+		kind = TokenKindRightParen
 	case ';':
-		kind = token.KindSemicolon
+		kind = TokenKindSemicolon
 	case '+':
-		kind = token.KindPlus
+		kind = TokenKindPlus
 	case '*':
-		kind = token.KindAsterisk
+		kind = TokenKindAsterisk
 	case '/':
-		kind = token.KindSlash
+		kind = TokenKindSlash
 	case '%':
-		kind = token.KindPercent
+		kind = TokenKindPercent
 	case ',':
-		kind = token.KindComma
+		kind = TokenKindComma
 	case '&':
-		kind = token.KindAmpersand
+		kind = TokenKindAmpersand
 	case '~':
-		kind = token.KindTilde
+		kind = TokenKindTilde
 	case '.':
-		kind = token.KindDot
+		kind = TokenKindDot
 	case '=':
 		r, eof := l.r.peekRune()
 		if eof || r != '=' {
-			kind = token.KindEqual
+			kind = TokenKindEqual
 		} else {
-			kind = token.KindEqualEqual
+			kind = TokenKindEqualEqual
 			l.r.readRune()
 		}
 	case '<':
 		r, eof := l.r.peekRune()
 		if eof || !strings.ContainsRune("=><", r) {
-			kind = token.KindLessThan
+			kind = TokenKindLessThan
 		} else if r == '=' {
-			kind = token.KindLessThanOrEqual
+			kind = TokenKindLessThanOrEqual
 			l.r.readRune()
 		} else if r == '<' {
-			kind = token.KindLessThanLessThan
+			kind = TokenKindLessThanLessThan
 			l.r.readRune()
 		} else {
-			kind = token.KindLessThanGreaterThan
+			kind = TokenKindLessThanGreaterThan
 			l.r.readRune()
 		}
 	case '>':
 		r, eof := l.r.peekRune()
 		if eof || !strings.ContainsRune("=>", r) {
-			kind = token.KindGreaterThan
+			kind = TokenKindGreaterThan
 		} else if r == '=' {
-			kind = token.KindGreaterThanEqual
+			kind = TokenKindGreaterThanEqual
 			l.r.readRune()
 		} else {
-			kind = token.KindGreaterThanGreaterThan
+			kind = TokenKindGreaterThanGreaterThan
 			l.r.readRune()
 		}
 	case '!':
 		r, eof := l.r.readRune()
 		if eof {
-			return token.New(l.r.slice(offsetStart, l.r.getOffset()), token.KindErrorUnexpectedEOF)
+			return NewToken(l.r.slice(offsetStart, l.r.getOffset()), TokenKindErrorUnexpectedEOF)
 		}
 		if r == '=' {
-			kind = token.KindExclamationEqual
+			kind = TokenKindExclamationEqual
 		} else {
 			l.r.unreadRune()
-			return token.New(l.r.slice(offsetStart, l.r.getOffset()), token.KindErrorInvalidCharacterAfter)
+			return NewToken(l.r.slice(offsetStart, l.r.getOffset()), TokenKindErrorInvalidCharacterAfter)
 		}
 	default: // r == '|'
 		r, eof := l.r.peekRune()
 		if eof || r != '|' {
-			kind = token.KindPipe
+			kind = TokenKindPipe
 		} else {
-			kind = token.KindPipePipe
+			kind = TokenKindPipePipe
 			l.r.readRune()
 		}
 	}
 	lexeme := l.r.slice(offsetStart, l.r.getOffset())
-	return token.New(lexeme, kind)
+	return NewToken(lexeme, kind)
 }
 
 // whiteSpace scans white spaces.
-func (l *Lexer) whiteSpace() *token.Token {
+func (l *Lexer) whiteSpace() *Token {
 	var (
 		eof bool
 		r   rune
@@ -683,14 +681,14 @@ func (l *Lexer) whiteSpace() *token.Token {
 	if !eof {
 		l.r.unreadRune()
 	}
-	return token.New(l.r.slice(offsetStart, l.r.getOffset()), token.KindWhiteSpace)
+	return NewToken(l.r.slice(offsetStart, l.r.getOffset()), TokenKindWhiteSpace)
 }
 
 // invalidCharacter scans an invalid character.
-func (l *Lexer) invalidCharacter() *token.Token {
+func (l *Lexer) invalidCharacter() *Token {
 	startOffset := l.r.getOffset()
 	l.r.readRune()
-	return token.New(l.r.slice(startOffset, l.r.getOffset()), token.KindErrorInvalidCharacter)
+	return NewToken(l.r.slice(startOffset, l.r.getOffset()), TokenKindErrorInvalidCharacter)
 }
 
 // isWhiteSpace reports whether the rune is white space (with respect to the SQLite SQL dialect).

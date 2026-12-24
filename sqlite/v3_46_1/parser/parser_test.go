@@ -11,7 +11,6 @@ import (
 	"text/tabwriter"
 
 	"github.com/joaobnv/mel/sqlite/v3_46_1/lexer"
-	"github.com/joaobnv/mel/sqlite/v3_46_1/token"
 )
 
 type testCase struct {
@@ -2677,7 +2676,7 @@ func runTestsError(t *testing.T, cases []testCaseError) {
 }
 
 // compare compares parsed with expected. If they are not equal it returns false.
-func compare(code string, comments map[*token.Token][]*token.Token, parsed, expected *tree) (string, bool) {
+func compare(code string, comments map[*lexer.Token][]*lexer.Token, parsed, expected *tree) (string, bool) {
 	c := newComparator(code, comments)
 	equals := c.compare(parsed, expected)
 	return c.log(), equals
@@ -2690,11 +2689,11 @@ type comparator struct {
 	b           *bytes.Buffer
 	indentLevel int
 	indent      string
-	comments    map[*token.Token][]*token.Token
+	comments    map[*lexer.Token][]*lexer.Token
 }
 
 // newComparator creates a comparator.
-func newComparator(code string, comments map[*token.Token][]*token.Token) *comparator {
+func newComparator(code string, comments map[*lexer.Token][]*lexer.Token) *comparator {
 	b := new(bytes.Buffer)
 	tw := tabwriter.NewWriter(b, 8, 1, 1, ' ', 0)
 	fmt.Fprintf(tw, "%s\t%s\t%s\n", "PARSED", "EXPECTED", "ERROR")
@@ -2811,13 +2810,13 @@ func (c *comparator) compareTerminals(parsed, expected *tree) bool {
 		return false
 	}
 
-	var tok *token.Token
-	var comments []*token.Token
+	var tok *lexer.Token
+	var comments []*lexer.Token
 	for {
 		tok = c.l.Next()
-		if tok.Kind == token.KindSQLComment || tok.Kind == token.KindCComment {
+		if tok.Kind == lexer.TokenKindSQLComment || tok.Kind == lexer.TokenKindCComment {
 			comments = append(comments, tok)
-		} else if tok.Kind != token.KindWhiteSpace {
+		} else if tok.Kind != lexer.TokenKindWhiteSpace {
 			break
 		}
 	}
@@ -2825,7 +2824,7 @@ func (c *comparator) compareTerminals(parsed, expected *tree) bool {
 	if parsed.tok.Kind != tok.Kind || parsed.tok.Lexeme != tok.Lexeme {
 		fmt.Fprintf(c.tw, "%s ≠ %s\n", parsed.tok, tok)
 		return false
-	} else if slices.CompareFunc(comments, c.comments[parsed.tok], func(a, b *token.Token) int {
+	} else if slices.CompareFunc(comments, c.comments[parsed.tok], func(a, b *lexer.Token) int {
 		return strings.Compare(a.Lexeme, b.Lexeme)
 	}) != 0 {
 		fmt.Fprintf(c.tw, "comments differ\n")

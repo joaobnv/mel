@@ -12,13 +12,12 @@ import (
 	"strings"
 
 	"github.com/joaobnv/mel/sqlite/v3_46_1/lexer"
-	"github.com/joaobnv/mel/sqlite/v3_46_1/token"
 )
 
 type syntaxError struct {
 	msg      string
-	expected []token.Kind
-	got      *token.Token
+	expected []lexer.TokenKind
+	got      *lexer.Token
 }
 
 func (se *syntaxError) Error() string {
@@ -34,9 +33,9 @@ func (se *syntaxError) Error() string {
 // Parser is a parser for the SQL.
 type Parser struct {
 	// comments contains the comments for the current SQLStatement being parsed.
-	comments map[*token.Token][]*token.Token
+	comments map[*lexer.Token][]*lexer.Token
 	// tok contains the current look ahead tokens.
-	tok [4]*token.Token
+	tok [4]*lexer.Token
 	// l is the lexer.
 	l         *lexer.Lexer
 	treeStack []*tree
@@ -50,8 +49,8 @@ func New(l *lexer.Lexer) *Parser {
 }
 
 // SQLStatement parses a SQLStatement and returns your parse tree and a map containing the comments found.
-func (p *Parser) SQLStatement() (c *tree, comments map[*token.Token][]*token.Token) {
-	comments = make(map[*token.Token][]*token.Token)
+func (p *Parser) SQLStatement() (c *tree, comments map[*lexer.Token][]*lexer.Token) {
+	comments = make(map[*lexer.Token][]*lexer.Token)
 	p.comments = comments
 
 	if p.tok[0] == nil {
@@ -64,56 +63,56 @@ func (p *Parser) SQLStatement() (c *tree, comments map[*token.Token][]*token.Tok
 	p.pushKind(treeKindSQLStatement)
 
 	var explain bool
-	if p.isSeq(token.KindExplain, token.KindQuery) {
+	if p.isSeq(lexer.TokenKindExplain, lexer.TokenKindQuery) {
 		p.pushKind(treeKindExplainQueryPlan)
-		p.termReq(token.KindExplain)
-		p.termReq(token.KindQuery)
-		p.termReq(token.KindPlan)
+		p.termReq(lexer.TokenKindExplain)
+		p.termReq(lexer.TokenKindQuery)
+		p.termReq(lexer.TokenKindPlan)
 		explain = true
-	} else if p.is(token.KindExplain) {
+	} else if p.is(lexer.TokenKindExplain) {
 		p.pushKind(treeKindExplain)
-		p.termReq(token.KindExplain)
+		p.termReq(lexer.TokenKindExplain)
 		explain = true
 	}
 
 	switch p.tok[0].Kind {
-	case token.KindAlter:
+	case lexer.TokenKindAlter:
 		p.alterTable()
-	case token.KindAnalyze:
+	case lexer.TokenKindAnalyze:
 		p.analyze()
-	case token.KindAttach:
+	case lexer.TokenKindAttach:
 		p.attach()
-	case token.KindBegin:
+	case lexer.TokenKindBegin:
 		p.begin()
-	case token.KindCommit, token.KindEnd:
+	case lexer.TokenKindCommit, lexer.TokenKindEnd:
 		p.commit()
-	case token.KindRollback:
+	case lexer.TokenKindRollback:
 		p.rollback()
-	case token.KindCreate:
+	case lexer.TokenKindCreate:
 		p.create()
-	case token.KindDelete:
+	case lexer.TokenKindDelete:
 		p.delete(nil)
-	case token.KindDetach:
+	case lexer.TokenKindDetach:
 		p.detach()
-	case token.KindDrop:
+	case lexer.TokenKindDrop:
 		p.drop()
-	case token.KindInsert, token.KindReplace:
+	case lexer.TokenKindInsert, lexer.TokenKindReplace:
 		p.insert(nil)
-	case token.KindWith:
+	case lexer.TokenKindWith:
 		p.with()
-	case token.KindPragma:
+	case lexer.TokenKindPragma:
 		p.pragma()
-	case token.KindReindex:
+	case lexer.TokenKindReindex:
 		p.reindex()
-	case token.KindRelease:
+	case lexer.TokenKindRelease:
 		p.release()
-	case token.KindSavepoint:
+	case lexer.TokenKindSavepoint:
 		p.savepoint()
-	case token.KindSelect, token.KindValues:
+	case lexer.TokenKindSelect, lexer.TokenKindValues:
 		p.selectStatement(nil)
-	case token.KindUpdate:
+	case lexer.TokenKindUpdate:
 		p.update(nil)
-	case token.KindVacuum:
+	case lexer.TokenKindVacuum:
 		p.vacuum()
 	default:
 		p.errorUnexpected()
@@ -123,7 +122,7 @@ func (p *Parser) SQLStatement() (c *tree, comments map[*token.Token][]*token.Tok
 		p.addChild(p.pop())
 	}
 
-	p.term(token.KindSemicolon, token.KindEOF)
+	p.term(lexer.TokenKindSemicolon, lexer.TokenKindEOF)
 
 	p.comments = nil
 	return p.pop(), comments
@@ -134,27 +133,27 @@ func (p *Parser) alterTable() {
 	p.pushChild(treeKindAlterTable)
 	defer p.pop()
 
-	p.termReq(token.KindAlter)
-	p.termReq(token.KindTable)
+	p.termReq(lexer.TokenKindAlter)
+	p.termReq(lexer.TokenKindTable)
 
-	if p.isSeq(token.KindIdentifier, token.KindDot) {
-		p.termKind(treeKindSchemaName, token.KindIdentifier)
-		p.termReq(token.KindDot)
+	if p.isSeq(lexer.TokenKindIdentifier, lexer.TokenKindDot) {
+		p.termKind(treeKindSchemaName, lexer.TokenKindIdentifier)
+		p.termReq(lexer.TokenKindDot)
 	}
 
-	p.termKindReq(treeKindTableName, token.KindIdentifier)
+	p.termKindReq(treeKindTableName, lexer.TokenKindIdentifier)
 
-	switch p.token(token.KindRename, token.KindAdd, token.KindDrop) {
-	case token.KindRename:
-		switch p.tokenPos(1, token.KindTo, token.KindColumn, token.KindIdentifier) {
-		case token.KindTo:
+	switch p.token(lexer.TokenKindRename, lexer.TokenKindAdd, lexer.TokenKindDrop) {
+	case lexer.TokenKindRename:
+		switch p.tokenPos(1, lexer.TokenKindTo, lexer.TokenKindColumn, lexer.TokenKindIdentifier) {
+		case lexer.TokenKindTo:
 			p.alterTableRenameTo()
 		default:
 			p.alterTableRenameColumn()
 		}
-	case token.KindAdd:
+	case lexer.TokenKindAdd:
 		p.alterTableAddColumn()
-	case token.KindDrop:
+	case lexer.TokenKindDrop:
 		p.alterTableDropColumn()
 	}
 }
@@ -163,29 +162,29 @@ func (p *Parser) alterTableRenameTo() {
 	p.pushChild(treeKindRenameTo)
 	defer p.pop()
 
-	p.termReq(token.KindRename)
-	p.termReq(token.KindTo)
-	p.termKindReq(treeKindTableName, token.KindIdentifier)
+	p.termReq(lexer.TokenKindRename)
+	p.termReq(lexer.TokenKindTo)
+	p.termKindReq(treeKindTableName, lexer.TokenKindIdentifier)
 }
 
 func (p *Parser) alterTableRenameColumn() {
 	p.pushChild(treeKindRenameColumn)
 	defer p.pop()
 
-	p.termReq(token.KindRename)
-	p.term(token.KindColumn)
-	p.termKindReq(treeKindColumnName, token.KindIdentifier)
-	p.termReq(token.KindTo)
-	p.termKindReq(treeKindColumnName, token.KindIdentifier)
+	p.termReq(lexer.TokenKindRename)
+	p.term(lexer.TokenKindColumn)
+	p.termKindReq(treeKindColumnName, lexer.TokenKindIdentifier)
+	p.termReq(lexer.TokenKindTo)
+	p.termKindReq(treeKindColumnName, lexer.TokenKindIdentifier)
 }
 
 func (p *Parser) alterTableAddColumn() {
 	p.pushChild(treeKindAddColumn)
 	defer p.pop()
 
-	p.termReq(token.KindAdd)
-	p.term(token.KindColumn)
-	p.token(token.KindIdentifier)
+	p.termReq(lexer.TokenKindAdd)
+	p.term(lexer.TokenKindColumn)
+	p.token(lexer.TokenKindIdentifier)
 	p.columnDefinition()
 }
 
@@ -193,9 +192,9 @@ func (p *Parser) alterTableDropColumn() {
 	p.pushChild(treeKindDropColumn)
 	defer p.pop()
 
-	p.termReq(token.KindDrop)
-	p.term(token.KindColumn)
-	p.termKindReq(treeKindColumnName, token.KindIdentifier)
+	p.termReq(lexer.TokenKindDrop)
+	p.term(lexer.TokenKindColumn)
+	p.termKindReq(treeKindColumnName, lexer.TokenKindIdentifier)
 }
 
 func (p *Parser) columnDefinitionList() {
@@ -203,8 +202,8 @@ func (p *Parser) columnDefinitionList() {
 	defer p.pop()
 
 	p.columnDefinition()
-	for p.isSeq(token.KindComma, token.KindIdentifier) {
-		p.term(token.KindComma)
+	for p.isSeq(lexer.TokenKindComma, lexer.TokenKindIdentifier) {
+		p.term(lexer.TokenKindComma)
 		p.columnDefinition()
 	}
 }
@@ -214,14 +213,14 @@ func (p *Parser) columnDefinition() {
 	p.pushChild(treeKindColumnDefinition)
 	defer p.pop()
 
-	p.termKindReq(treeKindColumnName, token.KindIdentifier)
+	p.termKindReq(treeKindColumnName, lexer.TokenKindIdentifier)
 
-	if p.is(token.KindIdentifier) {
+	if p.is(lexer.TokenKindIdentifier) {
 		p.typeName()
 	}
 
-	for p.isAnyOf(token.KindConstraint, token.KindPrimary, token.KindNot, token.KindUnique, token.KindCheck,
-		token.KindDefault, token.KindCollate, token.KindReferences, token.KindGenerated, token.KindAs) {
+	for p.isAnyOf(lexer.TokenKindConstraint, lexer.TokenKindPrimary, lexer.TokenKindNot, lexer.TokenKindUnique, lexer.TokenKindCheck,
+		lexer.TokenKindDefault, lexer.TokenKindCollate, lexer.TokenKindReferences, lexer.TokenKindGenerated, lexer.TokenKindAs) {
 		p.columnConstraint()
 	}
 }
@@ -231,27 +230,27 @@ func (p *Parser) typeName() {
 	p.pushChild(treeKindTypeName)
 	defer p.pop()
 
-	p.termReq(token.KindIdentifier)
-	p.term(token.KindIdentifier)
+	p.termReq(lexer.TokenKindIdentifier)
+	p.term(lexer.TokenKindIdentifier)
 
-	if !p.term(token.KindLeftParen) {
+	if !p.term(lexer.TokenKindLeftParen) {
 		return
 	}
 
 	p.signedNumber()
 
-	if p.term(token.KindRightParen) {
+	if p.term(lexer.TokenKindRightParen) {
 		return
 	}
 
-	p.termReq(token.KindComma)
+	p.termReq(lexer.TokenKindComma)
 	p.signedNumber()
-	p.termReq(token.KindRightParen)
+	p.termReq(lexer.TokenKindRightParen)
 }
 
 func (p *Parser) signedNumber() {
-	p.term(token.KindMinus, token.KindPlus)
-	p.termReq(token.KindNumeric)
+	p.term(lexer.TokenKindMinus, lexer.TokenKindPlus)
+	p.termReq(lexer.TokenKindNumeric)
 }
 
 // columnConstraint parses a column constraint.
@@ -259,27 +258,27 @@ func (p *Parser) columnConstraint() {
 	p.pushChild(treeKindColumnConstraint)
 	defer p.pop()
 
-	if p.term(token.KindConstraint) {
-		p.termKindReq(treeKindConstraintName, token.KindIdentifier)
+	if p.term(lexer.TokenKindConstraint) {
+		p.termKindReq(treeKindConstraintName, lexer.TokenKindIdentifier)
 	}
 
-	switch p.token(token.KindPrimary, token.KindNot, token.KindUnique, token.KindCheck, token.KindDefault,
-		token.KindCollate, token.KindReferences, token.KindGenerated, token.KindAs) {
-	case token.KindPrimary:
+	switch p.token(lexer.TokenKindPrimary, lexer.TokenKindNot, lexer.TokenKindUnique, lexer.TokenKindCheck, lexer.TokenKindDefault,
+		lexer.TokenKindCollate, lexer.TokenKindReferences, lexer.TokenKindGenerated, lexer.TokenKindAs) {
+	case lexer.TokenKindPrimary:
 		p.primaryKeyColumnConstraint()
-	case token.KindNot:
+	case lexer.TokenKindNot:
 		p.notNullColumnConstraint()
-	case token.KindUnique:
+	case lexer.TokenKindUnique:
 		p.uniqueColumnConstraint()
-	case token.KindCheck:
+	case lexer.TokenKindCheck:
 		p.checkColumnConstraint()
-	case token.KindDefault:
+	case lexer.TokenKindDefault:
 		p.defaultColumnConstraint()
-	case token.KindCollate:
+	case lexer.TokenKindCollate:
 		p.collateColumnConstraint()
-	case token.KindReferences:
+	case lexer.TokenKindReferences:
 		p.foreignKeyColumnConstraint()
-	case token.KindGenerated, token.KindAs:
+	case lexer.TokenKindGenerated, lexer.TokenKindAs:
 		p.generatedColumnConstraint()
 	}
 }
@@ -289,11 +288,11 @@ func (p *Parser) primaryKeyColumnConstraint() {
 	p.pushChild(treeKindPrimaryKeyColumnConstraint)
 	defer p.pop()
 
-	p.termReq(token.KindPrimary)
-	p.termReq(token.KindKey)
-	p.term(token.KindAsc, token.KindDesc)
+	p.termReq(lexer.TokenKindPrimary)
+	p.termReq(lexer.TokenKindKey)
+	p.term(lexer.TokenKindAsc, lexer.TokenKindDesc)
 	p.conflictClause()
-	p.term(token.KindAutoincrement)
+	p.term(lexer.TokenKindAutoincrement)
 }
 
 // notNullColumnConstraint parses a not null column constraint clause.
@@ -301,8 +300,8 @@ func (p *Parser) notNullColumnConstraint() {
 	p.pushChild(treeKindNotNullColumnConstraint)
 	defer p.pop()
 
-	p.termReq(token.KindNot)
-	p.termReq(token.KindNull)
+	p.termReq(lexer.TokenKindNot)
+	p.termReq(lexer.TokenKindNull)
 	p.conflictClause()
 }
 
@@ -311,7 +310,7 @@ func (p *Parser) uniqueColumnConstraint() {
 	p.pushChild(treeKindUniqueColumnConstraint)
 	defer p.pop()
 
-	p.termReq(token.KindUnique)
+	p.termReq(lexer.TokenKindUnique)
 	p.conflictClause()
 }
 
@@ -320,10 +319,10 @@ func (p *Parser) checkColumnConstraint() {
 	p.pushChild(treeKindCheckColumnConstraint)
 	defer p.pop()
 
-	p.termReq(token.KindCheck)
-	p.termReq(token.KindLeftParen)
+	p.termReq(lexer.TokenKindCheck)
+	p.termReq(lexer.TokenKindLeftParen)
 	p.expression()
-	p.termReq(token.KindRightParen)
+	p.termReq(lexer.TokenKindRightParen)
 }
 
 // defaultColumnConstraint parses a default column constraint clause.
@@ -331,15 +330,15 @@ func (p *Parser) defaultColumnConstraint() {
 	p.pushChild(treeKindDefaultColumnConstraint)
 	defer p.pop()
 
-	p.termReq(token.KindDefault)
+	p.termReq(lexer.TokenKindDefault)
 
-	if p.term(token.KindLeftParen) {
+	if p.term(lexer.TokenKindLeftParen) {
 		p.expression()
-		p.termReq(token.KindRightParen)
+		p.termReq(lexer.TokenKindRightParen)
 	} else if p.isLiteralValue() {
 		p.termReq()
 	} else { // note that a numeric token is a literal value
-		p.token(token.KindPlus, token.KindMinus)
+		p.token(lexer.TokenKindPlus, lexer.TokenKindMinus)
 		p.signedNumber()
 	}
 }
@@ -349,8 +348,8 @@ func (p *Parser) collateColumnConstraint() {
 	p.pushChild(treeKindCollateColumnConstraint)
 	defer p.pop()
 
-	p.termReq(token.KindCollate)
-	p.termKindReq(treeKindCollationName, token.KindIdentifier)
+	p.termReq(lexer.TokenKindCollate)
+	p.termKindReq(treeKindCollationName, lexer.TokenKindIdentifier)
 }
 
 // generatedColumnConstraint parses a generated column constraint clause.
@@ -358,15 +357,15 @@ func (p *Parser) generatedColumnConstraint() {
 	p.pushChild(treeKindGeneratedColumnConstraint)
 	defer p.pop()
 
-	if p.term(token.KindGenerated) {
-		p.termReq(token.KindAlways)
+	if p.term(lexer.TokenKindGenerated) {
+		p.termReq(lexer.TokenKindAlways)
 	}
 
-	p.termReq(token.KindAs)
-	p.termReq(token.KindLeftParen)
+	p.termReq(lexer.TokenKindAs)
+	p.termReq(lexer.TokenKindLeftParen)
 	p.expression()
-	p.termReq(token.KindRightParen)
-	p.term(token.KindStored, token.KindVirtual)
+	p.termReq(lexer.TokenKindRightParen)
+	p.term(lexer.TokenKindStored, lexer.TokenKindVirtual)
 }
 
 // foreignKeyColumnConstraint parses a foreignKey column constraint clause.
@@ -382,73 +381,73 @@ func (p *Parser) foreignKeyClause() {
 	p.pushChild(treeKindForeignKeyClause)
 	defer p.pop()
 
-	p.termReq(token.KindReferences)
-	p.termKindReq(treeKindTableName, token.KindIdentifier)
+	p.termReq(lexer.TokenKindReferences)
+	p.termKindReq(treeKindTableName, lexer.TokenKindIdentifier)
 
-	if p.term(token.KindLeftParen) {
+	if p.term(lexer.TokenKindLeftParen) {
 		p.columnNameList()
-		p.termReq(token.KindRightParen)
+		p.termReq(lexer.TokenKindRightParen)
 	}
 
-	if !p.isAnyOf(token.KindOn, token.KindMatch, token.KindDeferrable, token.KindNot) {
+	if !p.isAnyOf(lexer.TokenKindOn, lexer.TokenKindMatch, lexer.TokenKindDeferrable, lexer.TokenKindNot) {
 		return
 	}
-	for p.isAnyOf(token.KindOn, token.KindMatch) {
-		switch p.token(token.KindOn, token.KindMatch) {
-		case token.KindOn:
+	for p.isAnyOf(lexer.TokenKindOn, lexer.TokenKindMatch) {
+		switch p.token(lexer.TokenKindOn, lexer.TokenKindMatch) {
+		case lexer.TokenKindOn:
 			p.foreignKeyOn()
-		case token.KindMatch:
+		case lexer.TokenKindMatch:
 			p.foreignKeyMatch()
 		}
 	}
 
-	if !p.isAnyOf(token.KindDeferrable, token.KindNot) {
+	if !p.isAnyOf(lexer.TokenKindDeferrable, lexer.TokenKindNot) {
 		return
 	}
 
-	p.term(token.KindNot)
-	p.termReq(token.KindDeferrable)
+	p.term(lexer.TokenKindNot)
+	p.termReq(lexer.TokenKindDeferrable)
 
-	if p.term(token.KindInitially) {
-		p.termReq(token.KindDeferred, token.KindImmediate)
+	if p.term(lexer.TokenKindInitially) {
+		p.termReq(lexer.TokenKindDeferred, lexer.TokenKindImmediate)
 	}
 }
 
 func (p *Parser) foreignKeyOn() {
-	p.termReq(token.KindOn)
-	p.termReq(token.KindDelete, token.KindUpdate)
+	p.termReq(lexer.TokenKindOn)
+	p.termReq(lexer.TokenKindDelete, lexer.TokenKindUpdate)
 
-	switch p.token(token.KindSet, token.KindCascade, token.KindRestrict, token.KindNo) {
-	case token.KindSet:
-		p.termReq(token.KindSet)
-		p.termReq(token.KindNull, token.KindDefault)
-	case token.KindCascade:
-		p.termReq(token.KindCascade)
-	case token.KindRestrict:
-		p.termReq(token.KindRestrict)
-	case token.KindNo:
-		p.termReq(token.KindNo)
-		p.termReq(token.KindAction)
+	switch p.token(lexer.TokenKindSet, lexer.TokenKindCascade, lexer.TokenKindRestrict, lexer.TokenKindNo) {
+	case lexer.TokenKindSet:
+		p.termReq(lexer.TokenKindSet)
+		p.termReq(lexer.TokenKindNull, lexer.TokenKindDefault)
+	case lexer.TokenKindCascade:
+		p.termReq(lexer.TokenKindCascade)
+	case lexer.TokenKindRestrict:
+		p.termReq(lexer.TokenKindRestrict)
+	case lexer.TokenKindNo:
+		p.termReq(lexer.TokenKindNo)
+		p.termReq(lexer.TokenKindAction)
 	}
 }
 
 func (p *Parser) foreignKeyMatch() {
-	p.termReq(token.KindMatch)
-	p.termReq(token.KindIdentifier)
+	p.termReq(lexer.TokenKindMatch)
+	p.termReq(lexer.TokenKindIdentifier)
 }
 
 // conflictClause parses a conflict clause.
 func (p *Parser) conflictClause() {
-	if !p.is(token.KindOn) {
+	if !p.is(lexer.TokenKindOn) {
 		return
 	}
 
 	p.pushChild(treeKindConflictClause)
 	defer p.pop()
 
-	p.termReq(token.KindOn)
-	p.termReq(token.KindConflict)
-	p.termReq(token.KindRollback, token.KindAbort, token.KindFail, token.KindIgnore, token.KindReplace)
+	p.termReq(lexer.TokenKindOn)
+	p.termReq(lexer.TokenKindConflict)
+	p.termReq(lexer.TokenKindRollback, lexer.TokenKindAbort, lexer.TokenKindFail, lexer.TokenKindIgnore, lexer.TokenKindReplace)
 }
 
 // analyze parses a analyze statement.
@@ -456,14 +455,14 @@ func (p *Parser) analyze() {
 	p.pushChild(treeKindAnalyze)
 	defer p.pop()
 
-	p.termReq(token.KindAnalyze)
+	p.termReq(lexer.TokenKindAnalyze)
 
-	if p.isSeq(token.KindIdentifier, token.KindDot) {
-		p.termKindReq(treeKindSchemaName, token.KindIdentifier)
-		p.termReq(token.KindDot)
-		p.termKindReq(treeKindTableOrIndexName, token.KindIdentifier)
+	if p.isSeq(lexer.TokenKindIdentifier, lexer.TokenKindDot) {
+		p.termKindReq(treeKindSchemaName, lexer.TokenKindIdentifier)
+		p.termReq(lexer.TokenKindDot)
+		p.termKindReq(treeKindTableOrIndexName, lexer.TokenKindIdentifier)
 	} else {
-		p.termKindReq(treeKindSchemaIndexOrTableName, token.KindIdentifier)
+		p.termKindReq(treeKindSchemaIndexOrTableName, lexer.TokenKindIdentifier)
 	}
 }
 
@@ -472,11 +471,11 @@ func (p *Parser) attach() {
 	p.pushChild(treeKindAttach)
 	defer p.pop()
 
-	p.termReq(token.KindAttach)
-	p.term(token.KindDatabase)
+	p.termReq(lexer.TokenKindAttach)
+	p.term(lexer.TokenKindDatabase)
 	p.expression()
-	p.termReq(token.KindAs)
-	p.termKindReq(treeKindSchemaName, token.KindIdentifier)
+	p.termReq(lexer.TokenKindAs)
+	p.termKindReq(treeKindSchemaName, lexer.TokenKindIdentifier)
 }
 
 // begin parses a begin statement.
@@ -484,9 +483,9 @@ func (p *Parser) begin() {
 	p.pushChild(treeKindBegin)
 	defer p.pop()
 
-	p.termReq(token.KindBegin)
-	p.term(token.KindDeferred, token.KindImmediate, token.KindExclusive)
-	p.term(token.KindTransaction)
+	p.termReq(lexer.TokenKindBegin)
+	p.term(lexer.TokenKindDeferred, lexer.TokenKindImmediate, lexer.TokenKindExclusive)
+	p.term(lexer.TokenKindTransaction)
 }
 
 // commit parses a commit statement.
@@ -494,8 +493,8 @@ func (p *Parser) commit() {
 	p.pushChild(treeKindCommit)
 	defer p.pop()
 
-	p.termReq(token.KindCommit, token.KindEnd)
-	p.term(token.KindTransaction)
+	p.termReq(lexer.TokenKindCommit, lexer.TokenKindEnd)
+	p.term(lexer.TokenKindTransaction)
 }
 
 // rollback parses a rollback statement.
@@ -503,33 +502,33 @@ func (p *Parser) rollback() {
 	p.pushChild(treeKindRollback)
 	defer p.pop()
 
-	p.termReq(token.KindRollback)
-	p.term(token.KindTransaction)
+	p.termReq(lexer.TokenKindRollback)
+	p.term(lexer.TokenKindTransaction)
 
-	if p.term(token.KindTo) {
-		p.term(token.KindSavepoint)
-		p.termKindReq(treeKindSavepointName, token.KindIdentifier)
+	if p.term(lexer.TokenKindTo) {
+		p.term(lexer.TokenKindSavepoint)
+		p.termKindReq(treeKindSavepointName, lexer.TokenKindIdentifier)
 	}
 }
 
 func (p *Parser) create() {
-	if p.isSeq(token.KindCreate, token.KindIndex) || p.isSeq(token.KindCreate, token.KindUnique) {
+	if p.isSeq(lexer.TokenKindCreate, lexer.TokenKindIndex) || p.isSeq(lexer.TokenKindCreate, lexer.TokenKindUnique) {
 		p.createIndex()
-	} else if p.isSeq(token.KindCreate, token.KindTable) {
+	} else if p.isSeq(lexer.TokenKindCreate, lexer.TokenKindTable) {
 		p.createTable()
-	} else if p.isSeq(token.KindCreate, token.KindTrigger) {
+	} else if p.isSeq(lexer.TokenKindCreate, lexer.TokenKindTrigger) {
 		p.createTrigger()
-	} else if p.isSeq(token.KindCreate, token.KindView) {
+	} else if p.isSeq(lexer.TokenKindCreate, lexer.TokenKindView) {
 		p.createView()
-	} else if p.isSeq(token.KindCreate, token.KindTemp) || p.isSeq(token.KindCreate, token.KindTemporary) {
-		if p.isPos(2, token.KindTable) {
+	} else if p.isSeq(lexer.TokenKindCreate, lexer.TokenKindTemp) || p.isSeq(lexer.TokenKindCreate, lexer.TokenKindTemporary) {
+		if p.isPos(2, lexer.TokenKindTable) {
 			p.createTable()
-		} else if p.isPos(2, token.KindTrigger) {
+		} else if p.isPos(2, lexer.TokenKindTrigger) {
 			p.createTrigger()
-		} else if p.isPos(2, token.KindView) {
+		} else if p.isPos(2, lexer.TokenKindView) {
 			p.createView()
 		}
-	} else { // if p.isSeq(token.KindCreate, token.KindVirtual)
+	} else { // if p.isSeq(lexer.TokenKindCreate, lexer.TokenKindVirtual)
 		p.createVirtualTable()
 	}
 }
@@ -539,29 +538,29 @@ func (p *Parser) createIndex() {
 	p.pushChild(treeKindCreateIndex)
 	defer p.pop()
 
-	p.termReq(token.KindCreate)
-	p.term(token.KindUnique)
-	p.termReq(token.KindIndex)
+	p.termReq(lexer.TokenKindCreate)
+	p.term(lexer.TokenKindUnique)
+	p.termReq(lexer.TokenKindIndex)
 
-	if p.term(token.KindIf) {
-		p.termReq(token.KindNot)
-		p.termReq(token.KindExists)
+	if p.term(lexer.TokenKindIf) {
+		p.termReq(lexer.TokenKindNot)
+		p.termReq(lexer.TokenKindExists)
 	}
 
-	if p.isSeq(token.KindIdentifier, token.KindDot) {
-		p.termKind(treeKindSchemaName, token.KindIdentifier)
-		p.termReq(token.KindDot)
+	if p.isSeq(lexer.TokenKindIdentifier, lexer.TokenKindDot) {
+		p.termKind(treeKindSchemaName, lexer.TokenKindIdentifier)
+		p.termReq(lexer.TokenKindDot)
 	}
-	p.termKindReq(treeKindIndexName, token.KindIdentifier)
+	p.termKindReq(treeKindIndexName, lexer.TokenKindIdentifier)
 
-	p.termReq(token.KindOn)
-	p.termKindReq(treeKindTableName, token.KindIdentifier)
+	p.termReq(lexer.TokenKindOn)
+	p.termKindReq(treeKindTableName, lexer.TokenKindIdentifier)
 
-	p.termReq(token.KindLeftParen)
+	p.termReq(lexer.TokenKindLeftParen)
 	p.indexedColumnExprList()
-	p.termReq(token.KindRightParen)
+	p.termReq(lexer.TokenKindRightParen)
 
-	if p.term(token.KindWhere) {
+	if p.term(lexer.TokenKindWhere) {
 		p.expression()
 	}
 }
@@ -575,13 +574,13 @@ func (p *Parser) indexedColumn() {
 	p.pushChild(treeKindIndexedColumn)
 	defer p.pop()
 
-	p.termKindReq(treeKindColumnName, token.KindIdentifier)
+	p.termKindReq(treeKindColumnName, lexer.TokenKindIdentifier)
 
-	if p.term(token.KindCollate) {
-		p.termKind(treeKindCollationName, token.KindIdentifier)
+	if p.term(lexer.TokenKindCollate) {
+		p.termKind(treeKindCollationName, lexer.TokenKindIdentifier)
 	}
 
-	p.term(token.KindAsc, token.KindDesc)
+	p.term(lexer.TokenKindAsc, lexer.TokenKindDesc)
 }
 
 func (p *Parser) indexedColumnExprList() {
@@ -594,7 +593,7 @@ func (p *Parser) indexedColumnExpr() {
 
 	// the collate part is handled by the expression parser
 	p.expression()
-	p.term(token.KindAsc, token.KindDesc)
+	p.term(lexer.TokenKindAsc, lexer.TokenKindDesc)
 }
 
 // createTable parses a create table statement.
@@ -602,47 +601,47 @@ func (p *Parser) createTable() {
 	p.pushChild(treeKindCreateTable)
 	defer p.pop()
 
-	p.termReq(token.KindCreate)
-	p.term(token.KindTemp, token.KindTemporary)
-	p.termReq(token.KindTable)
+	p.termReq(lexer.TokenKindCreate)
+	p.term(lexer.TokenKindTemp, lexer.TokenKindTemporary)
+	p.termReq(lexer.TokenKindTable)
 
-	if p.term(token.KindIf) {
-		p.termReq(token.KindNot)
-		p.termReq(token.KindExists)
+	if p.term(lexer.TokenKindIf) {
+		p.termReq(lexer.TokenKindNot)
+		p.termReq(lexer.TokenKindExists)
 	}
 
-	if p.isSeq(token.KindIdentifier, token.KindDot) {
-		p.termKind(treeKindSchemaName, token.KindIdentifier)
-		p.termReq(token.KindDot)
-	} else if p.isSeq(token.KindTemp, token.KindDot) {
-		p.termKind(treeKindSchemaName, token.KindTemp)
-		p.termReq(token.KindDot)
+	if p.isSeq(lexer.TokenKindIdentifier, lexer.TokenKindDot) {
+		p.termKind(treeKindSchemaName, lexer.TokenKindIdentifier)
+		p.termReq(lexer.TokenKindDot)
+	} else if p.isSeq(lexer.TokenKindTemp, lexer.TokenKindDot) {
+		p.termKind(treeKindSchemaName, lexer.TokenKindTemp)
+		p.termReq(lexer.TokenKindDot)
 	}
 
-	p.termKindReq(treeKindTableName, token.KindIdentifier)
+	p.termKindReq(treeKindTableName, lexer.TokenKindIdentifier)
 
-	switch p.token(token.KindLeftParen, token.KindAs) {
-	case token.KindLeftParen:
+	switch p.token(lexer.TokenKindLeftParen, lexer.TokenKindAs) {
+	case lexer.TokenKindLeftParen:
 		p.createTableColumns()
-	case token.KindAs:
+	case lexer.TokenKindAs:
 		p.createTableSelect()
 	}
 }
 
 func (p *Parser) createTableColumns() {
-	p.termReq(token.KindLeftParen)
+	p.termReq(lexer.TokenKindLeftParen)
 	p.columnDefinitionList()
 
-	if p.term(token.KindComma) {
+	if p.term(lexer.TokenKindComma) {
 		p.tableConstraintList()
 	}
 
-	p.termReq(token.KindRightParen)
+	p.termReq(lexer.TokenKindRightParen)
 	p.tableOptions()
 }
 
 func (p *Parser) createTableSelect() {
-	p.termReq(token.KindAs)
+	p.termReq(lexer.TokenKindAs)
 	p.selectStatement(p.withClause())
 }
 
@@ -656,18 +655,18 @@ func (p *Parser) tableConstraint() {
 	p.pushChild(treeKindTableConstraint)
 	defer p.pop()
 
-	if p.term(token.KindConstraint) {
-		p.termKindReq(treeKindConstraintName, token.KindIdentifier)
+	if p.term(lexer.TokenKindConstraint) {
+		p.termKindReq(treeKindConstraintName, lexer.TokenKindIdentifier)
 	}
 
-	switch p.token(token.KindPrimary, token.KindUnique, token.KindCheck, token.KindForeign) {
-	case token.KindPrimary:
+	switch p.token(lexer.TokenKindPrimary, lexer.TokenKindUnique, lexer.TokenKindCheck, lexer.TokenKindForeign) {
+	case lexer.TokenKindPrimary:
 		p.primaryKeyTableConstraint()
-	case token.KindUnique:
+	case lexer.TokenKindUnique:
 		p.uniqueTableConstraint()
-	case token.KindCheck:
+	case lexer.TokenKindCheck:
 		p.checkTableConstraint()
-	case token.KindForeign:
+	case lexer.TokenKindForeign:
 		p.foreignKeyTableConstraint()
 	}
 }
@@ -677,11 +676,11 @@ func (p *Parser) primaryKeyTableConstraint() {
 	p.pushChild(treeKindPrimaryKeyTableConstraint)
 	defer p.pop()
 
-	p.termReq(token.KindPrimary)
-	p.termReq(token.KindKey)
-	p.termReq(token.KindLeftParen)
+	p.termReq(lexer.TokenKindPrimary)
+	p.termReq(lexer.TokenKindKey)
+	p.termReq(lexer.TokenKindLeftParen)
 	p.indexedColumnList()
-	p.termReq(token.KindRightParen)
+	p.termReq(lexer.TokenKindRightParen)
 	p.conflictClause()
 }
 
@@ -690,10 +689,10 @@ func (p *Parser) uniqueTableConstraint() {
 	p.pushChild(treeKindUniqueTableConstraint)
 	defer p.pop()
 
-	p.termReq(token.KindUnique)
-	p.termReq(token.KindLeftParen)
+	p.termReq(lexer.TokenKindUnique)
+	p.termReq(lexer.TokenKindLeftParen)
 	p.indexedColumnList()
-	p.termReq(token.KindRightParen)
+	p.termReq(lexer.TokenKindRightParen)
 	p.conflictClause()
 }
 
@@ -702,10 +701,10 @@ func (p *Parser) checkTableConstraint() {
 	p.pushChild(treeKindCheckTableConstraint)
 	defer p.pop()
 
-	p.termReq(token.KindCheck)
-	p.termReq(token.KindLeftParen)
+	p.termReq(lexer.TokenKindCheck)
+	p.termReq(lexer.TokenKindLeftParen)
 	p.expression()
-	p.termReq(token.KindRightParen)
+	p.termReq(lexer.TokenKindRightParen)
 }
 
 // foreignKeyTableConstraint parses a foreign key table constraint clause.
@@ -713,17 +712,17 @@ func (p *Parser) foreignKeyTableConstraint() {
 	p.pushChild(treeKindForeignKeyTableConstraint)
 	defer p.pop()
 
-	p.termReq(token.KindForeign)
-	p.termReq(token.KindKey)
-	p.termReq(token.KindLeftParen)
+	p.termReq(lexer.TokenKindForeign)
+	p.termReq(lexer.TokenKindKey)
+	p.termReq(lexer.TokenKindLeftParen)
 	p.columnNameList()
-	p.termReq(token.KindRightParen)
+	p.termReq(lexer.TokenKindRightParen)
 	p.foreignKeyClause()
 }
 
 // tableOptions parses a table options clause.
 func (p *Parser) tableOptions() {
-	if !p.isAnyOf(token.KindWithout, token.KindStrict) {
+	if !p.isAnyOf(lexer.TokenKindWithout, lexer.TokenKindStrict) {
 		return
 	}
 
@@ -735,18 +734,18 @@ func (p *Parser) tableOption() {
 	p.pushChild(treeKindTableOption)
 	defer p.pop()
 
-	switch p.token(token.KindWithout, token.KindStrict) {
-	case token.KindWithout:
+	switch p.token(lexer.TokenKindWithout, lexer.TokenKindStrict) {
+	case lexer.TokenKindWithout:
 		p.term()
-		p.termReq(token.KindRowId)
-	case token.KindStrict:
+		p.termReq(lexer.TokenKindRowId)
+	case lexer.TokenKindStrict:
 		p.term()
 	}
 }
 
 // columnNameList parses a list of column names.
 func (p *Parser) columnNameList() {
-	p.list(func() { p.termKindReq(treeKindColumnName, token.KindIdentifier) })
+	p.list(func() { p.termKindReq(treeKindColumnName, lexer.TokenKindIdentifier) })
 }
 
 // createTrigger parses a create trigger statement.
@@ -754,47 +753,47 @@ func (p *Parser) createTrigger() {
 	p.pushChild(treeKindCreateTrigger)
 	defer p.pop()
 
-	p.termReq(token.KindCreate)
-	p.term(token.KindTemp, token.KindTemporary)
-	p.termReq(token.KindTrigger)
+	p.termReq(lexer.TokenKindCreate)
+	p.term(lexer.TokenKindTemp, lexer.TokenKindTemporary)
+	p.termReq(lexer.TokenKindTrigger)
 
-	if p.term(token.KindIf) {
-		p.termReq(token.KindNot)
-		p.termReq(token.KindExists)
+	if p.term(lexer.TokenKindIf) {
+		p.termReq(lexer.TokenKindNot)
+		p.termReq(lexer.TokenKindExists)
 	}
 
-	if p.isAnyOf(token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
+	if p.isAnyOf(lexer.TokenKindIdentifier, lexer.TokenKindTemp) && p.isPos(1, lexer.TokenKindDot) {
 		p.termKind(treeKindSchemaName)
-		p.termReq(token.KindDot)
+		p.termReq(lexer.TokenKindDot)
 	}
-	p.termKindReq(treeKindTriggerName, token.KindIdentifier)
+	p.termKindReq(treeKindTriggerName, lexer.TokenKindIdentifier)
 
-	if p.isAnyOf(token.KindBefore, token.KindAfter) {
+	if p.isAnyOf(lexer.TokenKindBefore, lexer.TokenKindAfter) {
 		p.term()
-	} else if p.is(token.KindInstead) {
+	} else if p.is(lexer.TokenKindInstead) {
 		p.term()
-		p.termReq(token.KindOf)
+		p.termReq(lexer.TokenKindOf)
 	}
 
-	switch p.token(token.KindDelete, token.KindInsert, token.KindUpdate) {
-	case token.KindDelete, token.KindInsert:
+	switch p.token(lexer.TokenKindDelete, lexer.TokenKindInsert, lexer.TokenKindUpdate) {
+	case lexer.TokenKindDelete, lexer.TokenKindInsert:
 		p.term()
-	case token.KindUpdate:
+	case lexer.TokenKindUpdate:
 		p.term()
-		if p.term(token.KindOf) {
+		if p.term(lexer.TokenKindOf) {
 			p.columnNameList()
 		}
 	}
 
-	p.termReq(token.KindOn)
-	p.termKindReq(treeKindTableName, token.KindIdentifier)
+	p.termReq(lexer.TokenKindOn)
+	p.termKindReq(treeKindTableName, lexer.TokenKindIdentifier)
 
-	if p.term(token.KindFor) {
-		p.termReq(token.KindEach)
-		p.termReq(token.KindRow)
+	if p.term(lexer.TokenKindFor) {
+		p.termReq(lexer.TokenKindEach)
+		p.termReq(lexer.TokenKindRow)
 	}
 
-	if p.term(token.KindWhen) {
+	if p.term(lexer.TokenKindWhen) {
 		p.expression()
 	}
 
@@ -806,29 +805,29 @@ func (p *Parser) triggerBody() {
 	p.pushChild(treeKindTriggerBody)
 	defer p.pop()
 
-	p.termReq(token.KindBegin)
+	p.termReq(lexer.TokenKindBegin)
 
 	for {
 		withClause := p.withClause()
-		switch p.token(token.KindDelete, token.KindInsert, token.KindSelect, token.KindUpdate) {
-		case token.KindDelete:
+		switch p.token(lexer.TokenKindDelete, lexer.TokenKindInsert, lexer.TokenKindSelect, lexer.TokenKindUpdate) {
+		case lexer.TokenKindDelete:
 			p.delete(withClause)
-		case token.KindInsert:
+		case lexer.TokenKindInsert:
 			p.insert(withClause)
-		case token.KindSelect:
+		case lexer.TokenKindSelect:
 			p.selectStatement(withClause)
-		case token.KindUpdate:
+		case lexer.TokenKindUpdate:
 			p.update(withClause)
 		}
 
-		p.termReq(token.KindSemicolon)
+		p.termReq(lexer.TokenKindSemicolon)
 
-		if p.is(token.KindEnd) {
+		if p.is(lexer.TokenKindEnd) {
 			break
 		}
 	}
 
-	p.termReq(token.KindEnd)
+	p.termReq(lexer.TokenKindEnd)
 }
 
 // createView parses a create view statement.
@@ -836,27 +835,27 @@ func (p *Parser) createView() {
 	p.pushChild(treeKindCreateView)
 	defer p.pop()
 
-	p.termReq(token.KindCreate)
-	p.term(token.KindTemp, token.KindTemporary)
-	p.termReq(token.KindView)
+	p.termReq(lexer.TokenKindCreate)
+	p.term(lexer.TokenKindTemp, lexer.TokenKindTemporary)
+	p.termReq(lexer.TokenKindView)
 
-	if p.term(token.KindIf) {
-		p.termReq(token.KindNot)
-		p.termReq(token.KindExists)
+	if p.term(lexer.TokenKindIf) {
+		p.termReq(lexer.TokenKindNot)
+		p.termReq(lexer.TokenKindExists)
 	}
 
-	if p.isAnyOf(token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
+	if p.isAnyOf(lexer.TokenKindIdentifier, lexer.TokenKindTemp) && p.isPos(1, lexer.TokenKindDot) {
 		p.termKind(treeKindSchemaName)
-		p.termReq(token.KindDot)
+		p.termReq(lexer.TokenKindDot)
 	}
-	p.termKindReq(treeKindViewName, token.KindIdentifier)
+	p.termKindReq(treeKindViewName, lexer.TokenKindIdentifier)
 
-	if p.term(token.KindLeftParen) {
+	if p.term(lexer.TokenKindLeftParen) {
 		p.columnNameList()
-		p.termReq(token.KindRightParen)
+		p.termReq(lexer.TokenKindRightParen)
 	}
 
-	p.termReq(token.KindAs)
+	p.termReq(lexer.TokenKindAs)
 	p.selectStatement(p.withClause())
 }
 
@@ -865,27 +864,27 @@ func (p *Parser) createVirtualTable() {
 	p.pushChild(treeKindCreateVirtualTable)
 	defer p.pop()
 
-	p.termReq(token.KindCreate)
-	p.termReq(token.KindVirtual)
-	p.termReq(token.KindTable)
+	p.termReq(lexer.TokenKindCreate)
+	p.termReq(lexer.TokenKindVirtual)
+	p.termReq(lexer.TokenKindTable)
 
-	if p.term(token.KindIf) {
-		p.termReq(token.KindNot)
-		p.termReq(token.KindExists)
+	if p.term(lexer.TokenKindIf) {
+		p.termReq(lexer.TokenKindNot)
+		p.termReq(lexer.TokenKindExists)
 	}
 
-	if p.isAnyOf(token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
+	if p.isAnyOf(lexer.TokenKindIdentifier, lexer.TokenKindTemp) && p.isPos(1, lexer.TokenKindDot) {
 		p.termKind(treeKindSchemaName)
-		p.termReq(token.KindDot)
+		p.termReq(lexer.TokenKindDot)
 	}
-	p.termKindReq(treeKindTableName, token.KindIdentifier)
+	p.termKindReq(treeKindTableName, lexer.TokenKindIdentifier)
 
-	p.termReq(token.KindUsing)
-	p.termKindReq(treeKindModuleName, token.KindIdentifier)
+	p.termReq(lexer.TokenKindUsing)
+	p.termKindReq(treeKindModuleName, lexer.TokenKindIdentifier)
 
-	if p.term(token.KindLeftParen) {
+	if p.term(lexer.TokenKindLeftParen) {
 		p.moduleArgumentList()
-		p.termReq(token.KindRightParen)
+		p.termReq(lexer.TokenKindRightParen)
 	}
 }
 
@@ -901,17 +900,17 @@ func (p *Parser) moduleArgument() {
 
 	var found bool
 	for {
-		if p.term(token.KindLeftParen) {
+		if p.term(lexer.TokenKindLeftParen) {
 			found = true
 			p.moduleArgumentInner()
-			p.termReq(token.KindRightParen)
-		} else if p.isAnyOf(token.KindComma, token.KindRightParen) {
+			p.termReq(lexer.TokenKindRightParen)
+		} else if p.isAnyOf(lexer.TokenKindComma, lexer.TokenKindRightParen) {
 			if found {
 				break
 			} else {
 				p.errorUnexpected()
 			}
-		} else if p.is(token.KindEOF) {
+		} else if p.is(lexer.TokenKindEOF) {
 			p.errorUnexpected()
 		} else {
 			found = true
@@ -923,12 +922,12 @@ func (p *Parser) moduleArgument() {
 // moduleArgumentInner parses a part of a module argument. The part is delimited by parenthesis.
 func (p *Parser) moduleArgumentInner() {
 	for {
-		if p.term(token.KindLeftParen) {
+		if p.term(lexer.TokenKindLeftParen) {
 			p.moduleArgumentInner()
-			p.termReq(token.KindRightParen)
-		} else if p.is(token.KindRightParen) {
+			p.termReq(lexer.TokenKindRightParen)
+		} else if p.is(lexer.TokenKindRightParen) {
 			break
-		} else if p.is(token.KindEOF) {
+		} else if p.is(lexer.TokenKindEOF) {
 			p.errorUnexpected()
 		} else {
 			p.term()
@@ -949,8 +948,8 @@ func (p *Parser) delete(withClause *tree) {
 		p.addChild(withClause)
 	}
 
-	p.termReq(token.KindDelete)
-	p.termReq(token.KindFrom)
+	p.termReq(lexer.TokenKindDelete)
+	p.termReq(lexer.TokenKindFrom)
 	p.qualifiedTableName()
 	p.whereClause()
 	p.returningClause()
@@ -960,14 +959,14 @@ func (p *Parser) delete(withClause *tree) {
 
 // withClause parses a with clause.
 func (p *Parser) withClause() *tree {
-	if !p.is(token.KindWith) {
+	if !p.is(lexer.TokenKindWith) {
 		return nil
 	}
 
 	p.pushKind(treeKindWithClause)
 
-	p.termReq(token.KindWith)
-	p.term(token.KindRecursive)
+	p.termReq(lexer.TokenKindWith)
+	p.term(lexer.TokenKindRecursive)
 	p.cteList()
 
 	return p.pop()
@@ -983,23 +982,23 @@ func (p *Parser) cte() {
 	p.pushChild(treeKindCTE)
 	defer p.pop()
 
-	p.termKindReq(treeKindTableName, token.KindIdentifier)
+	p.termKindReq(treeKindTableName, lexer.TokenKindIdentifier)
 
-	if p.term(token.KindLeftParen) {
+	if p.term(lexer.TokenKindLeftParen) {
 		p.columnNameList()
-		p.termReq(token.KindRightParen)
+		p.termReq(lexer.TokenKindRightParen)
 	}
 
-	p.termReq(token.KindAs)
-	if p.term(token.KindNot) {
-		p.termReq(token.KindMaterialized)
+	p.termReq(lexer.TokenKindAs)
+	if p.term(lexer.TokenKindNot) {
+		p.termReq(lexer.TokenKindMaterialized)
 	} else {
-		p.term(token.KindMaterialized)
+		p.term(lexer.TokenKindMaterialized)
 	}
 
-	p.termReq(token.KindLeftParen)
+	p.termReq(lexer.TokenKindLeftParen)
 	p.selectStatement(p.withClause())
-	p.termReq(token.KindRightParen)
+	p.termReq(lexer.TokenKindRightParen)
 }
 
 // qualifiedTableName parses a qualified table name.
@@ -1007,34 +1006,34 @@ func (p *Parser) qualifiedTableName() {
 	p.pushChild(treeKindQualifiedTableName)
 	defer p.pop()
 
-	if p.isAnyOf(token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
+	if p.isAnyOf(lexer.TokenKindIdentifier, lexer.TokenKindTemp) && p.isPos(1, lexer.TokenKindDot) {
 		p.termKind(treeKindSchemaName)
-		p.termReq(token.KindDot)
+		p.termReq(lexer.TokenKindDot)
 	}
-	p.termKindReq(treeKindTableName, token.KindIdentifier)
+	p.termKindReq(treeKindTableName, lexer.TokenKindIdentifier)
 
-	if p.term(token.KindAs) {
-		p.termKindReq(treeKindTableAlias, token.KindIdentifier)
+	if p.term(lexer.TokenKindAs) {
+		p.termKindReq(treeKindTableAlias, lexer.TokenKindIdentifier)
 	}
 
-	if p.term(token.KindIndexed) {
-		p.termReq(token.KindBy)
-		p.termKindReq(treeKindIndexName, token.KindIdentifier)
-	} else if p.term(token.KindNot) {
-		p.termReq(token.KindIndexed)
+	if p.term(lexer.TokenKindIndexed) {
+		p.termReq(lexer.TokenKindBy)
+		p.termKindReq(treeKindIndexName, lexer.TokenKindIdentifier)
+	} else if p.term(lexer.TokenKindNot) {
+		p.termReq(lexer.TokenKindIndexed)
 	}
 }
 
 // returningClause parses a returning clause.
 func (p *Parser) returningClause() {
-	if !p.is(token.KindReturning) {
+	if !p.is(lexer.TokenKindReturning) {
 		return
 	}
 
 	p.pushChild(treeKindReturningClause)
 	defer p.pop()
 
-	p.termReq(token.KindReturning)
+	p.termReq(lexer.TokenKindReturning)
 	p.returningItemList()
 }
 
@@ -1050,12 +1049,12 @@ func (p *Parser) returningItem() {
 
 	if p.isStartOfExpression() {
 		p.expression()
-		if p.term(token.KindAs) {
-			p.termKindReq(treeKindColumnAlias, token.KindIdentifier)
+		if p.term(lexer.TokenKindAs) {
+			p.termKindReq(treeKindColumnAlias, lexer.TokenKindIdentifier)
 		} else {
-			p.termKind(treeKindColumnAlias, token.KindIdentifier)
+			p.termKind(treeKindColumnAlias, lexer.TokenKindIdentifier)
 		}
-	} else if p.is(token.KindAsterisk) {
+	} else if p.is(lexer.TokenKindAsterisk) {
 		p.term()
 	} else {
 		p.errorUnexpected()
@@ -1064,14 +1063,14 @@ func (p *Parser) returningItem() {
 
 // whereClause parses a where clause.
 func (p *Parser) whereClause() {
-	if !p.is(token.KindWhere) {
+	if !p.is(lexer.TokenKindWhere) {
 		return
 	}
 
 	p.pushChild(treeKindWhereClause)
 	defer p.pop()
 
-	p.termReq(token.KindWhere)
+	p.termReq(lexer.TokenKindWhere)
 	p.expression()
 }
 
@@ -1080,20 +1079,20 @@ func (p *Parser) detach() {
 	p.pushChild(treeKindDetach)
 	defer p.pop()
 
-	p.termReq(token.KindDetach)
-	p.term(token.KindDatabase)
-	p.termKindReq(treeKindSchemaName, token.KindIdentifier, token.KindTemp)
+	p.termReq(lexer.TokenKindDetach)
+	p.term(lexer.TokenKindDatabase)
+	p.termKindReq(treeKindSchemaName, lexer.TokenKindIdentifier, lexer.TokenKindTemp)
 }
 
 func (p *Parser) drop() {
-	switch p.tokenPos(1, token.KindIndex, token.KindTable, token.KindTrigger, token.KindView) {
-	case token.KindIndex:
+	switch p.tokenPos(1, lexer.TokenKindIndex, lexer.TokenKindTable, lexer.TokenKindTrigger, lexer.TokenKindView) {
+	case lexer.TokenKindIndex:
 		p.dropIndex()
-	case token.KindTable:
+	case lexer.TokenKindTable:
 		p.dropTable()
-	case token.KindTrigger:
+	case lexer.TokenKindTrigger:
 		p.dropTrigger()
-	default: // token.KindView
+	default: // lexer.TokenKindView
 		p.dropView()
 	}
 }
@@ -1103,18 +1102,18 @@ func (p *Parser) dropIndex() {
 	p.pushChild(treeKindDropIndex)
 	defer p.pop()
 
-	p.termReq(token.KindDrop)
-	p.termReq(token.KindIndex)
+	p.termReq(lexer.TokenKindDrop)
+	p.termReq(lexer.TokenKindIndex)
 
-	if p.term(token.KindIf) {
-		p.termReq(token.KindExists)
+	if p.term(lexer.TokenKindIf) {
+		p.termReq(lexer.TokenKindExists)
 	}
 
-	if p.isAnyOf(token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
+	if p.isAnyOf(lexer.TokenKindIdentifier, lexer.TokenKindTemp) && p.isPos(1, lexer.TokenKindDot) {
 		p.termKind(treeKindSchemaName)
-		p.termReq(token.KindDot)
+		p.termReq(lexer.TokenKindDot)
 	}
-	p.termKindReq(treeKindIndexName, token.KindIdentifier)
+	p.termKindReq(treeKindIndexName, lexer.TokenKindIdentifier)
 }
 
 // dropTable parses a drop table statement.
@@ -1122,18 +1121,18 @@ func (p *Parser) dropTable() {
 	p.pushChild(treeKindDropTable)
 	defer p.pop()
 
-	p.termReq(token.KindDrop)
-	p.termReq(token.KindTable)
+	p.termReq(lexer.TokenKindDrop)
+	p.termReq(lexer.TokenKindTable)
 
-	if p.term(token.KindIf) {
-		p.termReq(token.KindExists)
+	if p.term(lexer.TokenKindIf) {
+		p.termReq(lexer.TokenKindExists)
 	}
 
-	if p.isAnyOf(token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
+	if p.isAnyOf(lexer.TokenKindIdentifier, lexer.TokenKindTemp) && p.isPos(1, lexer.TokenKindDot) {
 		p.termKind(treeKindSchemaName)
-		p.termReq(token.KindDot)
+		p.termReq(lexer.TokenKindDot)
 	}
-	p.termKindReq(treeKindTableName, token.KindIdentifier)
+	p.termKindReq(treeKindTableName, lexer.TokenKindIdentifier)
 }
 
 // dropTrigger parses a drop trigger statement.
@@ -1141,18 +1140,18 @@ func (p *Parser) dropTrigger() {
 	p.pushChild(treeKindDropTrigger)
 	defer p.pop()
 
-	p.termReq(token.KindDrop)
-	p.termReq(token.KindTrigger)
+	p.termReq(lexer.TokenKindDrop)
+	p.termReq(lexer.TokenKindTrigger)
 
-	if p.term(token.KindIf) {
-		p.termReq(token.KindExists)
+	if p.term(lexer.TokenKindIf) {
+		p.termReq(lexer.TokenKindExists)
 	}
 
-	if p.isAnyOf(token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
+	if p.isAnyOf(lexer.TokenKindIdentifier, lexer.TokenKindTemp) && p.isPos(1, lexer.TokenKindDot) {
 		p.termKind(treeKindSchemaName)
-		p.termReq(token.KindDot)
+		p.termReq(lexer.TokenKindDot)
 	}
-	p.termKindReq(treeKindTriggerName, token.KindIdentifier)
+	p.termKindReq(treeKindTriggerName, lexer.TokenKindIdentifier)
 }
 
 // dropView parses a drop view statement.
@@ -1160,18 +1159,18 @@ func (p *Parser) dropView() {
 	p.pushChild(treeKindDropView)
 	defer p.pop()
 
-	p.termReq(token.KindDrop)
-	p.termReq(token.KindView)
+	p.termReq(lexer.TokenKindDrop)
+	p.termReq(lexer.TokenKindView)
 
-	if p.term(token.KindIf) {
-		p.termReq(token.KindExists)
+	if p.term(lexer.TokenKindIf) {
+		p.termReq(lexer.TokenKindExists)
 	}
 
-	if p.isAnyOf(token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
+	if p.isAnyOf(lexer.TokenKindIdentifier, lexer.TokenKindTemp) && p.isPos(1, lexer.TokenKindDot) {
 		p.termKind(treeKindSchemaName)
-		p.termReq(token.KindDot)
+		p.termReq(lexer.TokenKindDot)
 	}
-	p.termKindReq(treeKindViewName, token.KindIdentifier)
+	p.termKindReq(treeKindViewName, lexer.TokenKindIdentifier)
 }
 
 func (p *Parser) expressionList() {
@@ -1194,12 +1193,12 @@ func (p *Parser) expression() {
 func (p *Parser) expression1() *tree {
 	p.push(p.expression2())
 
-	for p.is(token.KindOr) {
+	for p.is(lexer.TokenKindOr) {
 		exp := p.pop()
 		p.pushKind(treeKindOr)
 		p.addChild(exp)
 
-		p.termReq(token.KindOr)
+		p.termReq(lexer.TokenKindOr)
 
 		p.addChild(p.expression2())
 	}
@@ -1211,12 +1210,12 @@ func (p *Parser) expression1() *tree {
 func (p *Parser) expression2() *tree {
 	p.push(p.expression3())
 
-	for p.is(token.KindAnd) {
+	for p.is(lexer.TokenKindAnd) {
 		exp := p.pop()
 		p.pushKind(treeKindAnd)
 		p.addChild(exp)
 
-		p.termReq(token.KindAnd)
+		p.termReq(lexer.TokenKindAnd)
 
 		p.addChild(p.expression3())
 	}
@@ -1226,7 +1225,7 @@ func (p *Parser) expression2() *tree {
 
 // expression3 parses a expression with precedence at least 3.
 func (p *Parser) expression3() *tree {
-	if p.is(token.KindNot) && !p.isPos(1, token.KindExists) {
+	if p.is(lexer.TokenKindNot) && !p.isPos(1, lexer.TokenKindExists) {
 		return p.expression3WithNot()
 	}
 
@@ -1234,12 +1233,12 @@ func (p *Parser) expression3() *tree {
 }
 
 func (p *Parser) isStartOfExpression3WithNot() bool {
-	return p.is(token.KindNot) && !p.isPos(1, token.KindExists)
+	return p.is(lexer.TokenKindNot) && !p.isPos(1, lexer.TokenKindExists)
 }
 
 func (p *Parser) expression3WithNot() *tree {
 	p.pushKind(treeKindNot)
-	p.termReq(token.KindNot)
+	p.termReq(lexer.TokenKindNot)
 	p.addChild(p.expression3())
 	return p.pop()
 }
@@ -1248,7 +1247,7 @@ func (p *Parser) expression4List() *tree {
 	p.pushKind(treeKindCommaList)
 
 	p.addChild(p.expression4())
-	for p.term(token.KindComma) {
+	for p.term(lexer.TokenKindComma) {
 		p.addChild(p.expression4())
 	}
 
@@ -1260,29 +1259,29 @@ func (p *Parser) expression4() *tree {
 	p.push(p.expression5())
 
 	for {
-		if p.isAnyOf(token.KindEqual, token.KindEqualEqual) {
+		if p.isAnyOf(lexer.TokenKindEqual, lexer.TokenKindEqualEqual) {
 			p.equal()
-		} else if p.isAnyOf(token.KindLessThanGreaterThan, token.KindExclamationEqual) {
+		} else if p.isAnyOf(lexer.TokenKindLessThanGreaterThan, lexer.TokenKindExclamationEqual) {
 			p.notEqual()
-		} else if p.is(token.KindIs) {
+		} else if p.is(lexer.TokenKindIs) {
 			p.parseIsExpressions()
-		} else if p.is(token.KindBetween) {
+		} else if p.is(lexer.TokenKindBetween) {
 			p.between()
-		} else if p.is(token.KindIn) {
+		} else if p.is(lexer.TokenKindIn) {
 			p.in()
-		} else if p.is(token.KindGlob) {
+		} else if p.is(lexer.TokenKindGlob) {
 			p.glob()
-		} else if p.is(token.KindRegexp) {
+		} else if p.is(lexer.TokenKindRegexp) {
 			p.regexp()
-		} else if p.is(token.KindMatch) {
+		} else if p.is(lexer.TokenKindMatch) {
 			p.match()
-		} else if p.is(token.KindLike) {
+		} else if p.is(lexer.TokenKindLike) {
 			p.like()
-		} else if p.is(token.KindIsnull) {
+		} else if p.is(lexer.TokenKindIsnull) {
 			p.parseIsnull()
-		} else if p.is(token.KindNotnull) {
+		} else if p.is(lexer.TokenKindNotnull) {
 			p.notnull()
-		} else if p.is(token.KindNot) {
+		} else if p.is(lexer.TokenKindNot) {
 			p.expression4Not()
 		} else {
 			break
@@ -1293,19 +1292,19 @@ func (p *Parser) expression4() *tree {
 }
 
 func (p *Parser) expression4Not() {
-	if p.isPos(1, token.KindBetween) {
+	if p.isPos(1, lexer.TokenKindBetween) {
 		p.notBetween()
-	} else if p.isPos(1, token.KindIn) {
+	} else if p.isPos(1, lexer.TokenKindIn) {
 		p.notIn()
-	} else if p.isPos(1, token.KindGlob) {
+	} else if p.isPos(1, lexer.TokenKindGlob) {
 		p.notGlob()
-	} else if p.isPos(1, token.KindRegexp) {
+	} else if p.isPos(1, lexer.TokenKindRegexp) {
 		p.notRegexp()
-	} else if p.isPos(1, token.KindMatch) {
+	} else if p.isPos(1, lexer.TokenKindMatch) {
 		p.notMatch()
-	} else if p.isPos(1, token.KindLike) {
+	} else if p.isPos(1, lexer.TokenKindLike) {
 		p.notLike()
-	} else if p.isPos(1, token.KindNull) {
+	} else if p.isPos(1, lexer.TokenKindNull) {
 		p.notNull()
 	}
 }
@@ -1314,7 +1313,7 @@ func (p *Parser) equal() {
 	t := p.pop()
 	p.pushKind(treeKindEqual)
 	p.addChild(t)
-	p.termReq(token.KindEqual, token.KindEqualEqual)
+	p.termReq(lexer.TokenKindEqual, lexer.TokenKindEqualEqual)
 
 	if p.isStartOfExpression3WithNot() {
 		p.addChild(p.expression3WithNot())
@@ -1327,7 +1326,7 @@ func (p *Parser) notEqual() {
 	t := p.pop()
 	p.pushKind(treeKindNotEqual)
 	p.addChild(t)
-	p.termReq(token.KindLessThanGreaterThan, token.KindExclamationEqual)
+	p.termReq(lexer.TokenKindLessThanGreaterThan, lexer.TokenKindExclamationEqual)
 
 	if p.isStartOfExpression3WithNot() {
 		p.addChild(p.expression3WithNot())
@@ -1338,11 +1337,11 @@ func (p *Parser) notEqual() {
 
 // parseIsExpressions parses a is, is not, is distinct, and is not distinct expression.
 func (p *Parser) parseIsExpressions() {
-	if p.isSeq(token.KindIs, token.KindNot, token.KindDistinct) {
+	if p.isSeq(lexer.TokenKindIs, lexer.TokenKindNot, lexer.TokenKindDistinct) {
 		p.parseIsNotDistinct()
-	} else if p.isSeq(token.KindIs, token.KindNot) {
+	} else if p.isSeq(lexer.TokenKindIs, lexer.TokenKindNot) {
 		p.parseIsNot()
-	} else if p.isSeq(token.KindIs, token.KindDistinct) {
+	} else if p.isSeq(lexer.TokenKindIs, lexer.TokenKindDistinct) {
 		p.parseIsDistinct()
 	} else {
 		p.parseIs()
@@ -1354,8 +1353,8 @@ func (p *Parser) parseIsNot() {
 	p.pushKind(treeKindIsNot)
 	p.addChild(t)
 
-	p.termReq(token.KindIs)
-	p.termReq(token.KindNot)
+	p.termReq(lexer.TokenKindIs)
+	p.termReq(lexer.TokenKindNot)
 
 	if p.isStartOfExpression3WithNot() {
 		p.addChild(p.expression3WithNot())
@@ -1369,10 +1368,10 @@ func (p *Parser) parseIsNotDistinct() {
 	p.pushKind(treeKindIsNotDistinctFrom)
 	p.addChild(t)
 
-	p.termReq(token.KindIs)
-	p.termReq(token.KindNot)
-	p.termReq(token.KindDistinct)
-	p.termReq(token.KindFrom)
+	p.termReq(lexer.TokenKindIs)
+	p.termReq(lexer.TokenKindNot)
+	p.termReq(lexer.TokenKindDistinct)
+	p.termReq(lexer.TokenKindFrom)
 
 	if p.isStartOfExpression3WithNot() {
 		p.addChild(p.expression3WithNot())
@@ -1386,9 +1385,9 @@ func (p *Parser) parseIsDistinct() {
 	p.pushKind(treeKindIsDistinctFrom)
 	p.addChild(t)
 
-	p.termReq(token.KindIs)
-	p.termReq(token.KindDistinct)
-	p.termReq(token.KindFrom)
+	p.termReq(lexer.TokenKindIs)
+	p.termReq(lexer.TokenKindDistinct)
+	p.termReq(lexer.TokenKindFrom)
 
 	if p.isStartOfExpression3WithNot() {
 		p.addChild(p.expression3WithNot())
@@ -1402,7 +1401,7 @@ func (p *Parser) parseIs() {
 	p.pushKind(treeKindIs)
 	p.addChild(t)
 
-	p.termReq(token.KindIs)
+	p.termReq(lexer.TokenKindIs)
 	p.addChild(p.expression5())
 }
 
@@ -1416,9 +1415,9 @@ func (p *Parser) between() {
 }
 
 func (p *Parser) addBetween() {
-	p.termReq(token.KindBetween)
+	p.termReq(lexer.TokenKindBetween)
 	p.addChild(p.expression3())
-	p.termReq(token.KindAnd)
+	p.termReq(lexer.TokenKindAnd)
 	p.addChild(p.expression3())
 }
 
@@ -1428,7 +1427,7 @@ func (p *Parser) notBetween() {
 	p.pushKind(treeKindNotBetween)
 	p.addChild(t)
 
-	p.termReq(token.KindNot)
+	p.termReq(lexer.TokenKindNot)
 	p.addBetween()
 }
 
@@ -1442,33 +1441,33 @@ func (p *Parser) in() {
 }
 
 func (p *Parser) addIn() {
-	p.term(token.KindIn)
+	p.term(lexer.TokenKindIn)
 
-	if p.term(token.KindLeftParen) {
-		if p.isAnyOf(token.KindWith, token.KindSelect) {
+	if p.term(lexer.TokenKindLeftParen) {
+		if p.isAnyOf(lexer.TokenKindWith, lexer.TokenKindSelect) {
 			p.selectStatement(p.withClause())
 		} else if p.isStartOfExpression() {
 			p.expressionList()
 		}
 
-		p.termReq(token.KindRightParen)
+		p.termReq(lexer.TokenKindRightParen)
 		return
 	}
 
-	if p.isAnyOf(token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
+	if p.isAnyOf(lexer.TokenKindIdentifier, lexer.TokenKindTemp) && p.isPos(1, lexer.TokenKindDot) {
 		p.termKind(treeKindSchemaName)
-		p.termReq(token.KindDot)
+		p.termReq(lexer.TokenKindDot)
 	}
 
-	if p.isSeq(token.KindIdentifier, token.KindLeftParen) {
-		p.termKind(treeKindTableFunctionName, token.KindIdentifier)
-		p.termReq(token.KindLeftParen)
+	if p.isSeq(lexer.TokenKindIdentifier, lexer.TokenKindLeftParen) {
+		p.termKind(treeKindTableFunctionName, lexer.TokenKindIdentifier)
+		p.termReq(lexer.TokenKindLeftParen)
 		if p.isStartOfExpressionAtLeast4() {
 			p.addChild(p.expression4List())
 		}
-		p.termReq(token.KindRightParen)
+		p.termReq(lexer.TokenKindRightParen)
 	} else {
-		p.termKindReq(treeKindTableName, token.KindIdentifier)
+		p.termKindReq(treeKindTableName, lexer.TokenKindIdentifier)
 	}
 }
 
@@ -1478,7 +1477,7 @@ func (p *Parser) notIn() {
 	p.pushKind(treeKindNotIn)
 	p.addChild(t)
 
-	p.termReq(token.KindNot)
+	p.termReq(lexer.TokenKindNot)
 	p.addIn()
 }
 
@@ -1487,7 +1486,7 @@ func (p *Parser) glob() {
 	p.pushKind(treeKindGlob)
 	p.addChild(t)
 
-	p.termReq(token.KindGlob)
+	p.termReq(lexer.TokenKindGlob)
 
 	if p.isStartOfExpression3WithNot() {
 		p.addChild(p.expression3WithNot())
@@ -1501,8 +1500,8 @@ func (p *Parser) notGlob() {
 	p.pushKind(treeKindNotGlob)
 	p.addChild(t)
 
-	p.termReq(token.KindNot)
-	p.termReq(token.KindGlob)
+	p.termReq(lexer.TokenKindNot)
+	p.termReq(lexer.TokenKindGlob)
 
 	if p.isStartOfExpression3WithNot() {
 		p.addChild(p.expression3WithNot())
@@ -1516,7 +1515,7 @@ func (p *Parser) regexp() {
 	p.pushKind(treeKindRegexp)
 	p.addChild(t)
 
-	p.termReq(token.KindRegexp)
+	p.termReq(lexer.TokenKindRegexp)
 
 	if p.isStartOfExpression3WithNot() {
 		p.addChild(p.expression3WithNot())
@@ -1530,8 +1529,8 @@ func (p *Parser) notRegexp() {
 	p.pushKind(treeKindNotRegexp)
 	p.addChild(t)
 
-	p.termReq(token.KindNot)
-	p.termReq(token.KindRegexp)
+	p.termReq(lexer.TokenKindNot)
+	p.termReq(lexer.TokenKindRegexp)
 
 	if p.isStartOfExpression3WithNot() {
 		p.addChild(p.expression3WithNot())
@@ -1545,7 +1544,7 @@ func (p *Parser) match() {
 	p.pushKind(treeKindMatch)
 	p.addChild(t)
 
-	p.termReq(token.KindMatch)
+	p.termReq(lexer.TokenKindMatch)
 
 	if p.isStartOfExpression3WithNot() {
 		p.addChild(p.expression3WithNot())
@@ -1559,8 +1558,8 @@ func (p *Parser) notMatch() {
 	p.pushKind(treeKindNotMatch)
 	p.addChild(t)
 
-	p.termReq(token.KindNot)
-	p.termReq(token.KindMatch)
+	p.termReq(lexer.TokenKindNot)
+	p.termReq(lexer.TokenKindMatch)
 
 	if p.isStartOfExpression3WithNot() {
 		p.addChild(p.expression3WithNot())
@@ -1582,12 +1581,12 @@ func (p *Parser) notLike() {
 	p.pushKind(treeKindNotLike)
 	p.addChild(t)
 
-	p.termReq(token.KindNot)
+	p.termReq(lexer.TokenKindNot)
 	p.addLike()
 }
 
 func (p *Parser) addLike() {
-	p.termReq(token.KindLike)
+	p.termReq(lexer.TokenKindLike)
 
 	if p.isStartOfExpression3WithNot() {
 		p.addChild(p.expression3WithNot())
@@ -1596,7 +1595,7 @@ func (p *Parser) addLike() {
 	}
 
 	// apparently there is an error in the ESCAPE precedence documentation
-	if p.term(token.KindEscape) {
+	if p.term(lexer.TokenKindEscape) {
 		if p.isStartOfExpression3WithNot() {
 			p.addChild(p.expression3WithNot())
 		} else {
@@ -1610,7 +1609,7 @@ func (p *Parser) parseIsnull() {
 	p.pushKind(treeKindIsnull)
 	p.addChild(t)
 
-	p.termReq(token.KindIsnull)
+	p.termReq(lexer.TokenKindIsnull)
 }
 
 func (p *Parser) notnull() {
@@ -1618,7 +1617,7 @@ func (p *Parser) notnull() {
 	p.pushKind(treeKindNotnull)
 	p.addChild(t)
 
-	p.termReq(token.KindNotnull)
+	p.termReq(lexer.TokenKindNotnull)
 }
 
 func (p *Parser) notNull() {
@@ -1626,13 +1625,13 @@ func (p *Parser) notNull() {
 	p.pushKind(treeKindNotNull)
 	p.addChild(t)
 
-	p.termReq(token.KindNot)
-	p.termReq(token.KindNull)
+	p.termReq(lexer.TokenKindNot)
+	p.termReq(lexer.TokenKindNull)
 }
 
 // isStartOfExpressionAtLeast4 reports whether p.tok[0] is a start of expression of precedence at least 4.
 func (p *Parser) isStartOfExpressionAtLeast4() bool {
-	return p.isStartOfExpression() && !p.is(token.KindNot)
+	return p.isStartOfExpression() && !p.is(lexer.TokenKindNot)
 }
 
 // expression5 parses a expression with precedence at least 5.
@@ -1641,13 +1640,13 @@ func (p *Parser) expression5() *tree {
 
 	for {
 		t := p.pop()
-		if p.is(token.KindLessThan) {
+		if p.is(lexer.TokenKindLessThan) {
 			p.pushKind(treeKindLessThan)
-		} else if p.is(token.KindLessThanOrEqual) {
+		} else if p.is(lexer.TokenKindLessThanOrEqual) {
 			p.pushKind(treeKindLessThanOrEqual)
-		} else if p.is(token.KindGreaterThan) {
+		} else if p.is(lexer.TokenKindGreaterThan) {
 			p.pushKind(treeKindGreaterThan)
-		} else if p.is(token.KindGreaterThanEqual) {
+		} else if p.is(lexer.TokenKindGreaterThanEqual) {
 			p.pushKind(treeKindGreaterThanOrEqual)
 		} else {
 			return t
@@ -1667,13 +1666,13 @@ func (p *Parser) expression6() *tree {
 	p.push(p.expression7())
 	for {
 		t := p.pop()
-		if p.is(token.KindAmpersand) {
+		if p.is(lexer.TokenKindAmpersand) {
 			p.pushKind(treeKindBitAnd)
-		} else if p.is(token.KindPipe) {
+		} else if p.is(lexer.TokenKindPipe) {
 			p.pushKind(treeKindBitOr)
-		} else if p.is(token.KindLessThanLessThan) {
+		} else if p.is(lexer.TokenKindLessThanLessThan) {
 			p.pushKind(treeKindLeftShift)
-		} else if p.is(token.KindGreaterThanGreaterThan) {
+		} else if p.is(lexer.TokenKindGreaterThanGreaterThan) {
 			p.pushKind(treeKindRightShift)
 		} else {
 			return t
@@ -1690,9 +1689,9 @@ func (p *Parser) expression7() *tree {
 	p.push(p.expression8())
 	for {
 		t := p.pop()
-		if p.is(token.KindPlus) {
+		if p.is(lexer.TokenKindPlus) {
 			p.pushKind(treeKindAdd)
-		} else if p.is(token.KindMinus) {
+		} else if p.is(lexer.TokenKindMinus) {
 			p.pushKind(treeKindSubtract)
 		} else {
 			return t
@@ -1709,11 +1708,11 @@ func (p *Parser) expression8() *tree {
 	p.push(p.expression9())
 	for {
 		t := p.pop()
-		if p.is(token.KindAsterisk) {
+		if p.is(lexer.TokenKindAsterisk) {
 			p.pushKind(treeKindMultiply)
-		} else if p.is(token.KindSlash) {
+		} else if p.is(lexer.TokenKindSlash) {
 			p.pushKind(treeKindDivide)
-		} else if p.is(token.KindPercent) {
+		} else if p.is(lexer.TokenKindPercent) {
 			p.pushKind(treeKindMod)
 		} else {
 			return t
@@ -1730,11 +1729,11 @@ func (p *Parser) expression9() *tree {
 	p.push(p.expression10())
 	for {
 		t := p.pop()
-		if p.is(token.KindPipePipe) {
+		if p.is(lexer.TokenKindPipePipe) {
 			p.pushKind(treeKindConcatenate)
-		} else if p.is(token.KindMinusGreaterThan) {
+		} else if p.is(lexer.TokenKindMinusGreaterThan) {
 			p.pushKind(treeKindExtract1)
-		} else if p.is(token.KindMinusGreaterThanGreaterThan) {
+		} else if p.is(lexer.TokenKindMinusGreaterThanGreaterThan) {
 			p.pushKind(treeKindExtract2)
 		} else {
 			return t
@@ -1750,7 +1749,7 @@ func (p *Parser) expression9() *tree {
 func (p *Parser) expression10() *tree {
 	p.push(p.expression11())
 
-	if !p.is(token.KindCollate) {
+	if !p.is(lexer.TokenKindCollate) {
 		return p.pop()
 	}
 
@@ -1758,19 +1757,19 @@ func (p *Parser) expression10() *tree {
 	p.pushKind(treeKindCollate)
 	p.addChild(t)
 
-	p.termReq(token.KindCollate)
-	p.termKindReq(treeKindCollationName, token.KindIdentifier)
+	p.termReq(lexer.TokenKindCollate)
+	p.termKindReq(treeKindCollationName, lexer.TokenKindIdentifier)
 	return p.pop()
 }
 
 // expression11 parses a expression with precedence at least 11.
 func (p *Parser) expression11() *tree {
 	var k treeKind
-	if p.is(token.KindTilde) {
+	if p.is(lexer.TokenKindTilde) {
 		k = treeKindBitNot
-	} else if p.is(token.KindPlus) {
+	} else if p.is(lexer.TokenKindPlus) {
 		k = treeKindPrefixPlus
-	} else if p.is(token.KindMinus) {
+	} else if p.is(lexer.TokenKindMinus) {
 		k = treeKindNegate
 	} else {
 		return p.simpleExpression()
@@ -1793,25 +1792,25 @@ func (p *Parser) simpleExpression() *tree {
 		t := newTerminal(treeKindBindParameter, p.tok[0])
 		p.advance()
 		return t
-	} else if p.isSeq(token.KindIdentifier, token.KindLeftParen) {
+	} else if p.isSeq(lexer.TokenKindIdentifier, lexer.TokenKindLeftParen) {
 		return p.functionCall()
-	} else if p.isAnyOf(token.KindIdentifier, token.KindTemp) {
+	} else if p.isAnyOf(lexer.TokenKindIdentifier, lexer.TokenKindTemp) {
 		return p.columnReference()
-	} else if p.is(token.KindLeftParen) {
-		if p.isAnyOfPos(1, token.KindSelect, token.KindWith) {
+	} else if p.is(lexer.TokenKindLeftParen) {
+		if p.isAnyOfPos(1, lexer.TokenKindSelect, lexer.TokenKindWith) {
 			return p.parenSelect()
 		}
 		return p.parenExpression()
-	} else if p.is(token.KindCast) {
+	} else if p.is(lexer.TokenKindCast) {
 		return p.castExpression()
-	} else if p.is(token.KindNot) {
+	} else if p.is(lexer.TokenKindNot) {
 		// can only be NOT EXISTS, see expression3
 		return p.notExists()
-	} else if p.is(token.KindExists) {
+	} else if p.is(lexer.TokenKindExists) {
 		return p.exists()
-	} else if p.is(token.KindCase) {
+	} else if p.is(lexer.TokenKindCase) {
 		return p.caseExpression()
-	} else if p.is(token.KindRaise) {
+	} else if p.is(lexer.TokenKindRaise) {
 		return p.raise()
 	} else {
 		p.errorUnexpected()
@@ -1828,21 +1827,21 @@ func (p *Parser) isStartOfExpression() bool {
 		return true
 	}
 
-	return p.isAnyOf(token.KindIdentifier, token.KindTemp, token.KindTilde, token.KindPlus,
-		token.KindMinus, token.KindNot, token.KindLeftParen, token.KindCast, token.KindExists,
-		token.KindCase, token.KindRaise)
+	return p.isAnyOf(lexer.TokenKindIdentifier, lexer.TokenKindTemp, lexer.TokenKindTilde, lexer.TokenKindPlus,
+		lexer.TokenKindMinus, lexer.TokenKindNot, lexer.TokenKindLeftParen, lexer.TokenKindCast, lexer.TokenKindExists,
+		lexer.TokenKindCase, lexer.TokenKindRaise)
 }
 
 // isLiteralValue reports whether p.tok[0] is a literal value.
 func (p *Parser) isLiteralValue() bool {
-	if p.isAnyOf(token.KindNumeric, token.KindString, token.KindBlob,
-		token.KindNull, token.KindCurrentTime, token.KindCurrentDate,
-		token.KindCurrentTimestamp, token.KindRowId,
+	if p.isAnyOf(lexer.TokenKindNumeric, lexer.TokenKindString, lexer.TokenKindBlob,
+		lexer.TokenKindNull, lexer.TokenKindCurrentTime, lexer.TokenKindCurrentDate,
+		lexer.TokenKindCurrentTimestamp, lexer.TokenKindRowId,
 	) {
 		return true
 	}
 
-	if !p.is(token.KindIdentifier) {
+	if !p.is(lexer.TokenKindIdentifier) {
 		return false
 	}
 
@@ -1852,26 +1851,26 @@ func (p *Parser) isLiteralValue() bool {
 
 // isBindParameter reports whether p.tok[0] is a bind parameter.
 func (p *Parser) isBindParameter() bool {
-	return p.isAnyOf(token.KindAtVariable, token.KindColonVariable, token.KindDollarVariable, token.KindQuestionVariable)
+	return p.isAnyOf(lexer.TokenKindAtVariable, lexer.TokenKindColonVariable, lexer.TokenKindDollarVariable, lexer.TokenKindQuestionVariable)
 }
 
 // columnReference parses a column reference.
 func (p *Parser) columnReference() *tree {
 	p.pushKind(treeKindColumnReference)
 
-	if p.isAnyOfPos(0, token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) &&
-		p.isAnyOfPos(2, token.KindIdentifier, token.KindTemp) && p.isPos(3, token.KindDot) {
-		p.termKind(treeKindSchemaName, token.KindIdentifier, token.KindTemp)
-		p.termReq(token.KindDot)
-		p.termKind(treeKindTableName, token.KindIdentifier, token.KindTemp)
-		p.termReq(token.KindDot)
-		p.termKindReq(treeKindColumnName, token.KindIdentifier, token.KindTemp)
-	} else if p.isAnyOfPos(0, token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
-		p.termKind(treeKindTableName, token.KindIdentifier, token.KindTemp)
-		p.termReq(token.KindDot)
-		p.termKindReq(treeKindColumnName, token.KindIdentifier, token.KindTemp)
+	if p.isAnyOfPos(0, lexer.TokenKindIdentifier, lexer.TokenKindTemp) && p.isPos(1, lexer.TokenKindDot) &&
+		p.isAnyOfPos(2, lexer.TokenKindIdentifier, lexer.TokenKindTemp) && p.isPos(3, lexer.TokenKindDot) {
+		p.termKind(treeKindSchemaName, lexer.TokenKindIdentifier, lexer.TokenKindTemp)
+		p.termReq(lexer.TokenKindDot)
+		p.termKind(treeKindTableName, lexer.TokenKindIdentifier, lexer.TokenKindTemp)
+		p.termReq(lexer.TokenKindDot)
+		p.termKindReq(treeKindColumnName, lexer.TokenKindIdentifier, lexer.TokenKindTemp)
+	} else if p.isAnyOfPos(0, lexer.TokenKindIdentifier, lexer.TokenKindTemp) && p.isPos(1, lexer.TokenKindDot) {
+		p.termKind(treeKindTableName, lexer.TokenKindIdentifier, lexer.TokenKindTemp)
+		p.termReq(lexer.TokenKindDot)
+		p.termKindReq(treeKindColumnName, lexer.TokenKindIdentifier, lexer.TokenKindTemp)
 	} else {
-		p.termKindReq(treeKindColumnName, token.KindIdentifier, token.KindTemp)
+		p.termKindReq(treeKindColumnName, lexer.TokenKindIdentifier, lexer.TokenKindTemp)
 	}
 
 	return p.pop()
@@ -1881,10 +1880,10 @@ func (p *Parser) columnReference() *tree {
 func (p *Parser) functionCall() *tree {
 	p.pushKind(treeKindFunctionCall)
 
-	p.termKindReq(treeKindFunctionName, token.KindIdentifier)
-	p.termReq(token.KindLeftParen)
+	p.termKindReq(treeKindFunctionName, lexer.TokenKindIdentifier)
+	p.termReq(lexer.TokenKindLeftParen)
 	p.functionArguments()
-	p.termReq(token.KindRightParen)
+	p.termReq(lexer.TokenKindRightParen)
 	p.filterClause()
 	p.overClause()
 
@@ -1896,30 +1895,30 @@ func (p *Parser) functionArguments() {
 	p.pushChild(treeKindFunctionArguments)
 	defer p.pop()
 
-	if !p.is(token.KindDistinct) && !p.isStartOfExpression() && !p.is(token.KindAsterisk) {
+	if !p.is(lexer.TokenKindDistinct) && !p.isStartOfExpression() && !p.is(lexer.TokenKindAsterisk) {
 		return
 	}
 
-	if p.term(token.KindAsterisk) {
+	if p.term(lexer.TokenKindAsterisk) {
 		return
 	}
 
-	p.term(token.KindDistinct)
+	p.term(lexer.TokenKindDistinct)
 	p.expressionList()
 	p.orderByClause()
 }
 
 // orderByClause parses an order by clause.
 func (p *Parser) orderByClause() {
-	if !p.is(token.KindOrder) {
+	if !p.is(lexer.TokenKindOrder) {
 		return
 	}
 
 	p.pushChild(treeKindOrderByClause)
 	defer p.pop()
 
-	p.termReq(token.KindOrder)
-	p.termReq(token.KindBy)
+	p.termReq(lexer.TokenKindOrder)
+	p.termReq(lexer.TokenKindBy)
 	p.orderingTermList()
 }
 
@@ -1934,42 +1933,42 @@ func (p *Parser) orderingTerm() {
 
 	p.expression()
 
-	p.term(token.KindAsc, token.KindDesc)
+	p.term(lexer.TokenKindAsc, lexer.TokenKindDesc)
 
-	if p.term(token.KindNulls) {
-		p.termReq(token.KindFirst, token.KindLast)
+	if p.term(lexer.TokenKindNulls) {
+		p.termReq(lexer.TokenKindFirst, lexer.TokenKindLast)
 	}
 }
 
 // filterClause parses a filter clause.
 func (p *Parser) filterClause() {
-	if !p.is(token.KindFilter) {
+	if !p.is(lexer.TokenKindFilter) {
 		return
 	}
 
 	p.pushChild(treeKindFilterClause)
 	defer p.pop()
 
-	p.termReq(token.KindFilter)
-	p.termReq(token.KindLeftParen)
-	p.termReq(token.KindWhere)
+	p.termReq(lexer.TokenKindFilter)
+	p.termReq(lexer.TokenKindLeftParen)
+	p.termReq(lexer.TokenKindWhere)
 	p.expression()
-	p.termReq(token.KindRightParen)
+	p.termReq(lexer.TokenKindRightParen)
 }
 
 // overClause parses a over clause.
 func (p *Parser) overClause() {
-	if !p.is(token.KindOver) {
+	if !p.is(lexer.TokenKindOver) {
 		return
 	}
 
 	p.pushChild(treeKindOverClause)
 	defer p.pop()
 
-	p.termReq(token.KindOver)
+	p.termReq(lexer.TokenKindOver)
 
-	if p.is(token.KindIdentifier) {
-		p.termKind(treeKindWindowName, token.KindIdentifier)
+	if p.is(lexer.TokenKindIdentifier) {
+		p.termKind(treeKindWindowName, lexer.TokenKindIdentifier)
 	} else {
 		p.windowDefinition()
 	}
@@ -1980,66 +1979,66 @@ func (p *Parser) windowDefinition() {
 	p.pushChild(treeKindWindowDefinition)
 	defer p.pop()
 
-	p.termReq(token.KindLeftParen)
+	p.termReq(lexer.TokenKindLeftParen)
 
-	p.termKind(treeKindWindowName, token.KindIdentifier)
+	p.termKind(treeKindWindowName, lexer.TokenKindIdentifier)
 	p.partitionBy()
 	p.orderByClause()
 	p.frameSpec()
 
-	p.termReq(token.KindRightParen)
+	p.termReq(lexer.TokenKindRightParen)
 }
 
 func (p *Parser) partitionBy() {
-	if !p.is(token.KindPartition) {
+	if !p.is(lexer.TokenKindPartition) {
 		return
 	}
 
 	p.pushChild(treeKindPartitionBy)
 	defer p.pop()
 
-	p.termReq(token.KindPartition)
-	p.termReq(token.KindBy)
+	p.termReq(lexer.TokenKindPartition)
+	p.termReq(lexer.TokenKindBy)
 	p.expressionList()
 }
 
 // frameSpec parses a frame spec clause.
 func (p *Parser) frameSpec() {
-	if !p.isAnyOf(token.KindRange, token.KindRows, token.KindGroups) {
+	if !p.isAnyOf(lexer.TokenKindRange, lexer.TokenKindRows, lexer.TokenKindGroups) {
 		return
 	}
 
 	p.pushChild(treeKindFrameSpec)
 	defer p.pop()
 
-	p.termReq(token.KindRange, token.KindRows, token.KindGroups)
+	p.termReq(lexer.TokenKindRange, lexer.TokenKindRows, lexer.TokenKindGroups)
 
-	if p.is(token.KindBetween) {
+	if p.is(lexer.TokenKindBetween) {
 		p.frameSpecBetween()
-	} else if p.is(token.KindUnbounded) {
+	} else if p.is(lexer.TokenKindUnbounded) {
 		p.term()
-		p.termReq(token.KindPreceding)
-	} else if p.is(token.KindCurrent) {
+		p.termReq(lexer.TokenKindPreceding)
+	} else if p.is(lexer.TokenKindCurrent) {
 		p.term()
-		p.termReq(token.KindRow)
+		p.termReq(lexer.TokenKindRow)
 	} else if p.isStartOfExpression() {
 		p.expression()
-		p.termReq(token.KindPreceding)
+		p.termReq(lexer.TokenKindPreceding)
 	} else {
 		p.errorUnexpected()
 	}
 
-	if p.term(token.KindExclude) {
-		switch p.token(token.KindNo, token.KindCurrent, token.KindGroup, token.KindTies) {
-		case token.KindNo:
+	if p.term(lexer.TokenKindExclude) {
+		switch p.token(lexer.TokenKindNo, lexer.TokenKindCurrent, lexer.TokenKindGroup, lexer.TokenKindTies) {
+		case lexer.TokenKindNo:
 			p.termReq()
-			p.termReq(token.KindOthers)
-		case token.KindCurrent:
+			p.termReq(lexer.TokenKindOthers)
+		case lexer.TokenKindCurrent:
 			p.termReq()
-			p.termReq(token.KindRow)
-		case token.KindGroup:
+			p.termReq(lexer.TokenKindRow)
+		case lexer.TokenKindGroup:
 			p.termReq()
-		default: //token.KindTies
+		default: //lexer.TokenKindTies
 			p.termReq()
 		}
 	}
@@ -2050,38 +2049,38 @@ func (p *Parser) frameSpecBetween() {
 	p.pushChild(treeKindFrameSpecBetween)
 	defer p.pop()
 
-	p.termReq(token.KindBetween)
+	p.termReq(lexer.TokenKindBetween)
 
-	if p.is(token.KindUnbounded) {
+	if p.is(lexer.TokenKindUnbounded) {
 		p.term()
-		p.termReq(token.KindPreceding)
-	} else if p.is(token.KindCurrent) {
+		p.termReq(lexer.TokenKindPreceding)
+	} else if p.is(lexer.TokenKindCurrent) {
 		p.term()
-		p.termReq(token.KindRow)
+		p.termReq(lexer.TokenKindRow)
 	} else if p.isStartOfExpressionAtLeast4() {
 		p.pushKind(treeKindExpression)
 		p.addChild(p.expression4())
 		p.addChild(p.pop())
 
-		p.termReq(token.KindPreceding, token.KindFollowing)
+		p.termReq(lexer.TokenKindPreceding, lexer.TokenKindFollowing)
 	} else {
 		p.errorUnexpected()
 	}
 
-	p.termReq(token.KindAnd)
+	p.termReq(lexer.TokenKindAnd)
 
-	if p.is(token.KindUnbounded) {
+	if p.is(lexer.TokenKindUnbounded) {
 		p.term()
-		p.termReq(token.KindFollowing)
-	} else if p.is(token.KindCurrent) {
+		p.termReq(lexer.TokenKindFollowing)
+	} else if p.is(lexer.TokenKindCurrent) {
 		p.term()
-		p.termReq(token.KindRow)
+		p.termReq(lexer.TokenKindRow)
 	} else if p.isStartOfExpressionAtLeast4() {
 		p.pushKind(treeKindExpression)
 		p.addChild(p.expression4())
 		p.addChild(p.pop())
 
-		p.termReq(token.KindPreceding, token.KindFollowing)
+		p.termReq(lexer.TokenKindPreceding, lexer.TokenKindFollowing)
 	} else {
 		p.errorUnexpected()
 	}
@@ -2090,9 +2089,9 @@ func (p *Parser) frameSpecBetween() {
 func (p *Parser) parenSelect() *tree {
 	p.pushKind(treeKindParenSelect)
 
-	p.termReq(token.KindLeftParen)
+	p.termReq(lexer.TokenKindLeftParen)
 	p.selectStatement(p.withClause())
-	p.termReq(token.KindRightParen)
+	p.termReq(lexer.TokenKindRightParen)
 
 	return p.pop()
 }
@@ -2101,9 +2100,9 @@ func (p *Parser) parenSelect() *tree {
 func (p *Parser) parenExpression() *tree {
 	p.pushKind(treeKindParenExpression)
 
-	p.termReq(token.KindLeftParen)
+	p.termReq(lexer.TokenKindLeftParen)
 	p.expressionList()
-	p.termReq(token.KindRightParen)
+	p.termReq(lexer.TokenKindRightParen)
 
 	return p.pop()
 }
@@ -2112,12 +2111,12 @@ func (p *Parser) parenExpression() *tree {
 func (p *Parser) castExpression() *tree {
 	p.pushKind(treeKindCast)
 
-	p.termReq(token.KindCast)
-	p.termReq(token.KindLeftParen)
+	p.termReq(lexer.TokenKindCast)
+	p.termReq(lexer.TokenKindLeftParen)
 	p.expression()
-	p.termReq(token.KindAs)
+	p.termReq(lexer.TokenKindAs)
 	p.typeName()
-	p.termReq(token.KindRightParen)
+	p.termReq(lexer.TokenKindRightParen)
 
 	return p.pop()
 }
@@ -2126,10 +2125,10 @@ func (p *Parser) castExpression() *tree {
 func (p *Parser) exists() *tree {
 	p.pushKind(treeKindExists)
 
-	p.termReq(token.KindExists)
-	p.termReq(token.KindLeftParen)
+	p.termReq(lexer.TokenKindExists)
+	p.termReq(lexer.TokenKindLeftParen)
 	p.selectStatement(p.withClause())
-	p.termReq(token.KindRightParen)
+	p.termReq(lexer.TokenKindRightParen)
 
 	return p.pop()
 }
@@ -2137,7 +2136,7 @@ func (p *Parser) exists() *tree {
 func (p *Parser) notExists() *tree {
 	p.pushKind(treeKindNot)
 
-	p.termReq(token.KindNot)
+	p.termReq(lexer.TokenKindNot)
 	p.addChild(p.exists())
 
 	return p.pop()
@@ -2147,18 +2146,18 @@ func (p *Parser) notExists() *tree {
 func (p *Parser) caseExpression() *tree {
 	p.pushKind(treeKindCase)
 
-	p.termReq(token.KindCase)
+	p.termReq(lexer.TokenKindCase)
 	if p.isStartOfExpression() {
 		p.expression()
 	}
 
 	p.when()
-	for p.is(token.KindWhen) {
+	for p.is(lexer.TokenKindWhen) {
 		p.when()
 	}
 	p.caseElse()
 
-	p.termReq(token.KindEnd)
+	p.termReq(lexer.TokenKindEnd)
 
 	return p.pop()
 }
@@ -2168,22 +2167,22 @@ func (p *Parser) when() {
 	p.pushChild(treeKindWhen)
 	defer p.pop()
 
-	p.termReq(token.KindWhen)
+	p.termReq(lexer.TokenKindWhen)
 	p.expression()
-	p.termReq(token.KindThen)
+	p.termReq(lexer.TokenKindThen)
 	p.expression()
 }
 
 // caseElse parses an else part of a case expression.
 func (p *Parser) caseElse() {
-	if !p.is(token.KindElse) {
+	if !p.is(lexer.TokenKindElse) {
 		return
 	}
 
 	p.pushChild(treeKindElse)
 	defer p.pop()
 
-	p.termReq(token.KindElse)
+	p.termReq(lexer.TokenKindElse)
 	p.expression()
 }
 
@@ -2191,19 +2190,19 @@ func (p *Parser) caseElse() {
 func (p *Parser) raise() *tree {
 	p.pushKind(treeKindRaise)
 
-	p.termReq(token.KindRaise)
-	p.termReq(token.KindLeftParen)
+	p.termReq(lexer.TokenKindRaise)
+	p.termReq(lexer.TokenKindLeftParen)
 
-	switch p.token(token.KindIgnore, token.KindRollback, token.KindAbort, token.KindFail) {
-	case token.KindIgnore:
+	switch p.token(lexer.TokenKindIgnore, lexer.TokenKindRollback, lexer.TokenKindAbort, lexer.TokenKindFail) {
+	case lexer.TokenKindIgnore:
 		p.termReq()
 	default:
 		p.termReq()
-		p.termReq(token.KindComma)
+		p.termReq(lexer.TokenKindComma)
 		p.errorMessage()
 	}
 
-	p.termReq(token.KindRightParen)
+	p.termReq(lexer.TokenKindRightParen)
 
 	return p.pop()
 }
@@ -2223,46 +2222,46 @@ func (p *Parser) insert(withClause *tree) {
 		p.addChild(withClause)
 	}
 
-	switch p.token(token.KindInsert, token.KindReplace) {
-	case token.KindInsert:
+	switch p.token(lexer.TokenKindInsert, lexer.TokenKindReplace) {
+	case lexer.TokenKindInsert:
 		p.termReq()
 
-		if p.term(token.KindOr) {
-			p.termReq(token.KindAbort, token.KindFail, token.KindIgnore, token.KindReplace, token.KindRollback)
+		if p.term(lexer.TokenKindOr) {
+			p.termReq(lexer.TokenKindAbort, lexer.TokenKindFail, lexer.TokenKindIgnore, lexer.TokenKindReplace, lexer.TokenKindRollback)
 		}
 	default:
-		p.termReq(token.KindReplace)
+		p.termReq(lexer.TokenKindReplace)
 	}
 
-	p.termReq(token.KindInto)
+	p.termReq(lexer.TokenKindInto)
 
-	if p.isAnyOfPos(0, token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
-		p.termKind(treeKindSchemaName, token.KindIdentifier, token.KindTemp)
-		p.termReq(token.KindDot)
+	if p.isAnyOfPos(0, lexer.TokenKindIdentifier, lexer.TokenKindTemp) && p.isPos(1, lexer.TokenKindDot) {
+		p.termKind(treeKindSchemaName, lexer.TokenKindIdentifier, lexer.TokenKindTemp)
+		p.termReq(lexer.TokenKindDot)
 	}
 
-	p.termKindReq(treeKindTableName, token.KindIdentifier, token.KindTemp)
+	p.termKindReq(treeKindTableName, lexer.TokenKindIdentifier, lexer.TokenKindTemp)
 
-	if p.term(token.KindAs) {
-		p.termKindReq(treeKindTableAlias, token.KindIdentifier)
+	if p.term(lexer.TokenKindAs) {
+		p.termKindReq(treeKindTableAlias, lexer.TokenKindIdentifier)
 	}
 
-	if p.term(token.KindLeftParen) {
+	if p.term(lexer.TokenKindLeftParen) {
 		p.columnNameList()
-		p.termReq(token.KindRightParen)
+		p.termReq(lexer.TokenKindRightParen)
 	}
 
-	switch p.token(token.KindValues, token.KindWith, token.KindSelect, token.KindDefault) {
-	case token.KindValues:
+	switch p.token(lexer.TokenKindValues, lexer.TokenKindWith, lexer.TokenKindSelect, lexer.TokenKindDefault) {
+	case lexer.TokenKindValues:
 		p.termReq()
 		p.addChild(p.insertValuesList())
 		p.upsertClause()
-	case token.KindWith, token.KindSelect:
+	case lexer.TokenKindWith, lexer.TokenKindSelect:
 		p.selectStatement(p.withClause())
 		p.upsertClause()
 	default:
-		p.termReq(token.KindDefault)
-		p.termReq(token.KindValues)
+		p.termReq(lexer.TokenKindDefault)
+		p.termReq(lexer.TokenKindValues)
 	}
 
 	p.returningClause()
@@ -2284,14 +2283,14 @@ func (p *Parser) insertValuesItem() {
 	p.pushChild(treeKindInsertValuesItem)
 	defer p.pop()
 
-	p.termReq(token.KindLeftParen)
+	p.termReq(lexer.TokenKindLeftParen)
 	p.expressionList()
-	p.termReq(token.KindRightParen)
+	p.termReq(lexer.TokenKindRightParen)
 }
 
 // upsertClause parses a upsert clause.
 func (p *Parser) upsertClause() {
-	if !p.is(token.KindOn) {
+	if !p.is(lexer.TokenKindOn) {
 		return
 	}
 
@@ -2299,7 +2298,7 @@ func (p *Parser) upsertClause() {
 	defer p.pop()
 
 	p.upsertClauseItem()
-	for p.is(token.KindOn) {
+	for p.is(lexer.TokenKindOn) {
 		p.upsertClauseItem()
 	}
 }
@@ -2309,23 +2308,23 @@ func (p *Parser) upsertClauseItem() {
 	p.pushChild(treeKindUpsertClauseItem)
 	defer p.pop()
 
-	p.termReq(token.KindOn)
-	p.termReq(token.KindConflict)
+	p.termReq(lexer.TokenKindOn)
+	p.termReq(lexer.TokenKindConflict)
 
-	if p.term(token.KindLeftParen) {
+	if p.term(lexer.TokenKindLeftParen) {
 		p.indexedColumnExprList()
-		p.termReq(token.KindRightParen)
+		p.termReq(lexer.TokenKindRightParen)
 		p.whereClause()
 	}
 
-	p.termReq(token.KindDo)
+	p.termReq(lexer.TokenKindDo)
 
-	switch p.token(token.KindNothing, token.KindUpdate) {
-	case token.KindNothing:
+	switch p.token(lexer.TokenKindNothing, lexer.TokenKindUpdate) {
+	case lexer.TokenKindNothing:
 		p.termReq()
 	default:
-		p.termReq(token.KindUpdate)
-		p.termReq(token.KindSet)
+		p.termReq(lexer.TokenKindUpdate)
+		p.termReq(lexer.TokenKindSet)
 		p.updateSetItemList()
 		p.whereClause()
 	}
@@ -2340,29 +2339,29 @@ func (p *Parser) updateSetItem() {
 	p.pushChild(treeKindUpdateSetItem)
 	defer p.pop()
 
-	switch p.token(token.KindIdentifier, token.KindLeftParen) {
-	case token.KindIdentifier:
+	switch p.token(lexer.TokenKindIdentifier, lexer.TokenKindLeftParen) {
+	case lexer.TokenKindIdentifier:
 		p.termKind(treeKindColumnName)
-	default: //token.KindLeftParen
+	default: //lexer.TokenKindLeftParen
 		p.termReq()
 		p.columnNameList()
-		p.termReq(token.KindRightParen)
+		p.termReq(lexer.TokenKindRightParen)
 	}
 
-	p.termReq(token.KindEqual)
+	p.termReq(lexer.TokenKindEqual)
 	p.expression()
 }
 
 func (p *Parser) with() {
 	withClause := p.withClause()
-	switch p.token(token.KindDelete, token.KindInsert, token.KindReplace, token.KindSelect, token.KindUpdate) {
-	case token.KindDelete:
+	switch p.token(lexer.TokenKindDelete, lexer.TokenKindInsert, lexer.TokenKindReplace, lexer.TokenKindSelect, lexer.TokenKindUpdate) {
+	case lexer.TokenKindDelete:
 		p.delete(withClause)
-	case token.KindInsert, token.KindReplace:
+	case lexer.TokenKindInsert, lexer.TokenKindReplace:
 		p.insert(withClause)
-	case token.KindSelect:
+	case lexer.TokenKindSelect:
 		p.selectStatement(withClause)
-	default: // token.KindUpdate:
+	default: // lexer.TokenKindUpdate:
 		p.update(withClause)
 	}
 }
@@ -2372,19 +2371,19 @@ func (p *Parser) pragma() {
 	p.pushChild(treeKindPragma)
 	defer p.pop()
 
-	p.termReq(token.KindPragma)
+	p.termReq(lexer.TokenKindPragma)
 
-	if p.isAnyOfPos(0, token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
-		p.termKind(treeKindSchemaName, token.KindIdentifier, token.KindTemp)
-		p.termReq(token.KindDot)
+	if p.isAnyOfPos(0, lexer.TokenKindIdentifier, lexer.TokenKindTemp) && p.isPos(1, lexer.TokenKindDot) {
+		p.termKind(treeKindSchemaName, lexer.TokenKindIdentifier, lexer.TokenKindTemp)
+		p.termReq(lexer.TokenKindDot)
 	}
-	p.termKindReq(treeKindPragmaName, token.KindIdentifier, token.KindTemp)
+	p.termKindReq(treeKindPragmaName, lexer.TokenKindIdentifier, lexer.TokenKindTemp)
 
-	if p.term(token.KindEqual) {
+	if p.term(lexer.TokenKindEqual) {
 		p.pragmaValue()
-	} else if p.term(token.KindLeftParen) {
+	} else if p.term(lexer.TokenKindLeftParen) {
 		p.pragmaValue()
-		p.termReq(token.KindRightParen)
+		p.termReq(lexer.TokenKindRightParen)
 	}
 }
 
@@ -2393,9 +2392,9 @@ func (p *Parser) pragmaValue() {
 	p.pushChild(treeKindPragmaValue)
 	defer p.pop()
 
-	p.term(token.KindPlus, token.KindMinus)
+	p.term(lexer.TokenKindPlus, lexer.TokenKindMinus)
 
-	if p.isAnyOf(token.KindNumeric, token.KindIdentifier, token.KindString) || p.isKeyword() {
+	if p.isAnyOf(lexer.TokenKindNumeric, lexer.TokenKindIdentifier, lexer.TokenKindString) || p.isKeyword() {
 		p.term()
 	} else {
 		p.errorUnexpected()
@@ -2407,14 +2406,14 @@ func (p *Parser) reindex() {
 	p.pushChild(treeKindReindex)
 	defer p.pop()
 
-	p.termReq(token.KindReindex)
+	p.termReq(lexer.TokenKindReindex)
 
-	if p.isAnyOf(token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
+	if p.isAnyOf(lexer.TokenKindIdentifier, lexer.TokenKindTemp) && p.isPos(1, lexer.TokenKindDot) {
 		p.termKind(treeKindSchemaName)
-		p.term(token.KindDot)
-		p.termKindReq(treeKindTableOrIndexName, token.KindIdentifier)
+		p.term(lexer.TokenKindDot)
+		p.termKindReq(treeKindTableOrIndexName, lexer.TokenKindIdentifier)
 	} else {
-		p.termKind(treeKindCollationTableOrIndexName, token.KindIdentifier)
+		p.termKind(treeKindCollationTableOrIndexName, lexer.TokenKindIdentifier)
 	}
 }
 
@@ -2423,9 +2422,9 @@ func (p *Parser) release() {
 	p.pushChild(treeKindRelease)
 	defer p.pop()
 
-	p.termReq(token.KindRelease)
-	p.term(token.KindSavepoint)
-	p.termKindReq(treeKindSavepointName, token.KindIdentifier)
+	p.termReq(lexer.TokenKindRelease)
+	p.term(lexer.TokenKindSavepoint)
+	p.termKindReq(treeKindSavepointName, lexer.TokenKindIdentifier)
 }
 
 // savepoint parses a savepoint statement.
@@ -2433,8 +2432,8 @@ func (p *Parser) savepoint() {
 	p.pushChild(treeKindSavepoint)
 	defer p.pop()
 
-	p.termReq(token.KindSavepoint)
-	p.termKindReq(treeKindSavepointName, token.KindIdentifier)
+	p.termReq(lexer.TokenKindSavepoint)
+	p.termKindReq(treeKindSavepointName, lexer.TokenKindIdentifier)
 }
 
 // selectStatement parses a select statement.
@@ -2448,9 +2447,9 @@ func (p *Parser) selectStatement(withClause *tree) {
 
 	p.selectCore()
 
-	if p.isAnyOf(token.KindUnion, token.KindIntersect, token.KindExcept) {
+	if p.isAnyOf(lexer.TokenKindUnion, lexer.TokenKindIntersect, lexer.TokenKindExcept) {
 		p.changeTreeKind(treeKindCompoundSelect)
-		for p.isAnyOf(token.KindUnion, token.KindIntersect, token.KindExcept) {
+		for p.isAnyOf(lexer.TokenKindUnion, lexer.TokenKindIntersect, lexer.TokenKindExcept) {
 			p.compoundOperator()
 			p.selectCore()
 		}
@@ -2465,14 +2464,14 @@ func (p *Parser) selectCore() {
 	p.pushChild(treeKindSelectCore)
 	defer p.pop()
 
-	if p.is(token.KindValues) {
+	if p.is(lexer.TokenKindValues) {
 		p.valuesClause()
 		return
 	}
 
-	p.termReq(token.KindSelect)
+	p.termReq(lexer.TokenKindSelect)
 
-	p.term(token.KindAll, token.KindDistinct)
+	p.term(lexer.TokenKindAll, lexer.TokenKindDistinct)
 
 	p.resultColumnList()
 	p.fromClause()
@@ -2492,32 +2491,32 @@ func (p *Parser) resultColumn() {
 	p.pushChild(treeKindResultColumn)
 	defer p.pop()
 
-	if p.is(token.KindAsterisk) {
+	if p.is(lexer.TokenKindAsterisk) {
 		p.term()
-	} else if p.isAnyOf(token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) && p.isPos(2, token.KindAsterisk) {
+	} else if p.isAnyOf(lexer.TokenKindIdentifier, lexer.TokenKindTemp) && p.isPos(1, lexer.TokenKindDot) && p.isPos(2, lexer.TokenKindAsterisk) {
 		p.termKind(treeKindTableName)
-		p.termReq(token.KindDot)
-		p.termReq(token.KindAsterisk)
+		p.termReq(lexer.TokenKindDot)
+		p.termReq(lexer.TokenKindAsterisk)
 	} else { // p.isStartOfExpression()
 		p.expression()
-		if p.term(token.KindAs) {
-			p.termKindReq(treeKindColumnAlias, token.KindIdentifier)
+		if p.term(lexer.TokenKindAs) {
+			p.termKindReq(treeKindColumnAlias, lexer.TokenKindIdentifier)
 		} else {
-			p.termKind(treeKindColumnAlias, token.KindIdentifier)
+			p.termKind(treeKindColumnAlias, lexer.TokenKindIdentifier)
 		}
 	}
 }
 
 // fromClause parses a from clause.
 func (p *Parser) fromClause() {
-	if !p.is(token.KindFrom) {
+	if !p.is(lexer.TokenKindFrom) {
 		return
 	}
 
 	p.pushChild(treeKindFromClause)
 	defer p.pop()
 
-	p.termReq(token.KindFrom)
+	p.termReq(lexer.TokenKindFrom)
 	p.joinClause()
 }
 
@@ -2528,8 +2527,8 @@ func (p *Parser) joinClause() {
 
 	p.tableOrSubquery()
 
-	for p.isAnyOf(token.KindComma, token.KindCross, token.KindFull, token.KindInner, token.KindLeft,
-		token.KindNatural, token.KindOuter, token.KindRight, token.KindJoin) {
+	for p.isAnyOf(lexer.TokenKindComma, lexer.TokenKindCross, lexer.TokenKindFull, lexer.TokenKindInner, lexer.TokenKindLeft,
+		lexer.TokenKindNatural, lexer.TokenKindOuter, lexer.TokenKindRight, lexer.TokenKindJoin) {
 		p.joinOperator()
 		p.tableOrSubquery()
 		p.joinConstraint()
@@ -2541,35 +2540,35 @@ func (p *Parser) joinOperator() {
 	p.pushChild(treeKindJoinOperator)
 	defer p.pop()
 
-	if p.term(token.KindComma) {
+	if p.term(lexer.TokenKindComma) {
 		return
 	}
 
 	for range 3 {
-		if !p.term(token.KindCross, token.KindFull, token.KindInner, token.KindLeft, token.KindNatural,
-			token.KindOuter, token.KindRight) {
+		if !p.term(lexer.TokenKindCross, lexer.TokenKindFull, lexer.TokenKindInner, lexer.TokenKindLeft, lexer.TokenKindNatural,
+			lexer.TokenKindOuter, lexer.TokenKindRight) {
 			break
 		}
 	}
 
-	p.termReq(token.KindJoin)
+	p.termReq(lexer.TokenKindJoin)
 }
 
 // joinConstraint parses a join constraint.
 func (p *Parser) joinConstraint() {
-	if !p.isAnyOf(token.KindOn, token.KindUsing) {
+	if !p.isAnyOf(lexer.TokenKindOn, lexer.TokenKindUsing) {
 		return
 	}
 
 	p.pushChild(treeKindJoinConstraint)
 	defer p.pop()
 
-	if p.term(token.KindOn) {
+	if p.term(lexer.TokenKindOn) {
 		p.expression()
-	} else if p.term(token.KindUsing) {
-		p.termReq(token.KindLeftParen)
+	} else if p.term(lexer.TokenKindUsing) {
+		p.termReq(lexer.TokenKindLeftParen)
 		p.columnNameList()
-		p.termReq(token.KindRightParen)
+		p.termReq(lexer.TokenKindRightParen)
 	}
 }
 
@@ -2578,105 +2577,105 @@ func (p *Parser) tableOrSubquery() {
 	p.pushChild(treeKindTableOrSubquery)
 	defer p.pop()
 
-	if p.isAnyOf(token.KindIdentifier, token.KindTemp) {
+	if p.isAnyOf(lexer.TokenKindIdentifier, lexer.TokenKindTemp) {
 		p.tableOrSubquery_table()
 		return
 	}
 
-	p.termReq(token.KindLeftParen)
+	p.termReq(lexer.TokenKindLeftParen)
 
-	switch p.token(token.KindWith, token.KindSelect, token.KindIdentifier, token.KindTemp, token.KindLeftParen) {
-	case token.KindWith, token.KindSelect:
+	switch p.token(lexer.TokenKindWith, lexer.TokenKindSelect, lexer.TokenKindIdentifier, lexer.TokenKindTemp, lexer.TokenKindLeftParen) {
+	case lexer.TokenKindWith, lexer.TokenKindSelect:
 		p.selectStatement(p.withClause())
 
-		p.termReq(token.KindRightParen)
+		p.termReq(lexer.TokenKindRightParen)
 
-		if p.term(token.KindAs) {
-			p.termKindReq(treeKindTableAlias, token.KindIdentifier)
+		if p.term(lexer.TokenKindAs) {
+			p.termKindReq(treeKindTableAlias, lexer.TokenKindIdentifier)
 		} else {
-			p.termKind(treeKindTableAlias, token.KindIdentifier)
+			p.termKind(treeKindTableAlias, lexer.TokenKindIdentifier)
 		}
-	case token.KindIdentifier, token.KindTemp, token.KindLeftParen:
+	case lexer.TokenKindIdentifier, lexer.TokenKindTemp, lexer.TokenKindLeftParen:
 		p.joinClause()
-		p.termReq(token.KindRightParen)
+		p.termReq(lexer.TokenKindRightParen)
 	}
 }
 
 // tableOrSubquery_table parses a table-or-subquery that is a table.
 func (p *Parser) tableOrSubquery_table() {
-	if p.isAnyOf(token.KindIdentifier, token.KindTemp) && p.isPos(1, token.KindDot) {
+	if p.isAnyOf(lexer.TokenKindIdentifier, lexer.TokenKindTemp) && p.isPos(1, lexer.TokenKindDot) {
 		p.termKind(treeKindSchemaName)
-		p.termReq(token.KindDot)
+		p.termReq(lexer.TokenKindDot)
 	}
 
-	if p.isPos(1, token.KindLeftParen) {
-		p.termKindReq(treeKindTableFunctionName, token.KindIdentifier, token.KindTemp)
+	if p.isPos(1, lexer.TokenKindLeftParen) {
+		p.termKindReq(treeKindTableFunctionName, lexer.TokenKindIdentifier, lexer.TokenKindTemp)
 
-		p.termReq(token.KindLeftParen)
+		p.termReq(lexer.TokenKindLeftParen)
 		p.expressionList()
-		p.termReq(token.KindRightParen)
+		p.termReq(lexer.TokenKindRightParen)
 
-		if p.term(token.KindAs) {
-			p.termKindReq(treeKindTableAlias, token.KindIdentifier)
+		if p.term(lexer.TokenKindAs) {
+			p.termKindReq(treeKindTableAlias, lexer.TokenKindIdentifier)
 		} else {
-			p.termKind(treeKindTableAlias, token.KindIdentifier)
+			p.termKind(treeKindTableAlias, lexer.TokenKindIdentifier)
 		}
 		return
 	}
 
-	p.termKindReq(treeKindTableName, token.KindIdentifier, token.KindTemp)
+	p.termKindReq(treeKindTableName, lexer.TokenKindIdentifier, lexer.TokenKindTemp)
 
-	if p.term(token.KindAs) {
-		p.termKindReq(treeKindTableAlias, token.KindIdentifier)
+	if p.term(lexer.TokenKindAs) {
+		p.termKindReq(treeKindTableAlias, lexer.TokenKindIdentifier)
 	} else {
-		p.termKind(treeKindTableAlias, token.KindIdentifier)
+		p.termKind(treeKindTableAlias, lexer.TokenKindIdentifier)
 	}
 
-	if p.term(token.KindIndexed) {
-		p.termReq(token.KindBy)
-		p.termKindReq(treeKindIndexName, token.KindIdentifier)
-	} else if p.term(token.KindNot) {
-		p.termReq(token.KindIndexed)
+	if p.term(lexer.TokenKindIndexed) {
+		p.termReq(lexer.TokenKindBy)
+		p.termKindReq(treeKindIndexName, lexer.TokenKindIdentifier)
+	} else if p.term(lexer.TokenKindNot) {
+		p.termReq(lexer.TokenKindIndexed)
 	}
 }
 
 // groupByClause parses a group by clause.
 func (p *Parser) groupByClause() {
-	if !p.is(token.KindGroup) {
+	if !p.is(lexer.TokenKindGroup) {
 		return
 	}
 
 	p.pushChild(treeKindGroupByClause)
 	defer p.pop()
 
-	p.termReq(token.KindGroup)
-	p.termReq(token.KindBy)
+	p.termReq(lexer.TokenKindGroup)
+	p.termReq(lexer.TokenKindBy)
 	p.expressionList()
 }
 
 // havingClause parses a having clause.
 func (p *Parser) havingClause() {
-	if !p.is(token.KindHaving) {
+	if !p.is(lexer.TokenKindHaving) {
 		return
 	}
 
 	p.pushChild(treeKindHavingClause)
 	defer p.pop()
 
-	p.termReq(token.KindHaving)
+	p.termReq(lexer.TokenKindHaving)
 	p.expression()
 }
 
 // windowClause parses a window clause.
 func (p *Parser) windowClause() {
-	if !p.is(token.KindWindow) {
+	if !p.is(lexer.TokenKindWindow) {
 		return
 	}
 
 	p.pushChild(treeKindWindowClause)
 	defer p.pop()
 
-	p.termReq(token.KindWindow)
+	p.termReq(lexer.TokenKindWindow)
 	p.windowClauseItemList()
 }
 
@@ -2689,8 +2688,8 @@ func (p *Parser) windowClauseItem() {
 	p.pushChild(treeKindWindowClauseItem)
 	defer p.pop()
 
-	p.termKindReq(treeKindWindowName, token.KindIdentifier)
-	p.termReq(token.KindAs)
+	p.termKindReq(treeKindWindowName, lexer.TokenKindIdentifier)
+	p.termReq(lexer.TokenKindAs)
 	p.windowDefinition()
 }
 
@@ -2699,7 +2698,7 @@ func (p *Parser) valuesClause() {
 	p.pushChild(treeKindValuesClause)
 	defer p.pop()
 
-	p.termReq(token.KindValues)
+	p.termReq(lexer.TokenKindValues)
 	p.valuesItemList()
 }
 
@@ -2712,9 +2711,9 @@ func (p *Parser) valuesItem() {
 	p.pushChild(treeKindValuesItem)
 	defer p.pop()
 
-	p.termReq(token.KindLeftParen)
+	p.termReq(lexer.TokenKindLeftParen)
 	p.expressionList()
-	p.termReq(token.KindRightParen)
+	p.termReq(lexer.TokenKindRightParen)
 }
 
 // compoundOperator parses a item of a compound operator.
@@ -2722,28 +2721,28 @@ func (p *Parser) compoundOperator() {
 	p.pushChild(treeKindCompoundOperator)
 	defer p.pop()
 
-	switch p.token(token.KindUnion, token.KindIntersect, token.KindExcept) {
-	case token.KindUnion:
+	switch p.token(lexer.TokenKindUnion, lexer.TokenKindIntersect, lexer.TokenKindExcept) {
+	case lexer.TokenKindUnion:
 		p.termReq()
-		p.term(token.KindAll)
-	default: // token.KindIntersect, token.KindExcept
+		p.term(lexer.TokenKindAll)
+	default: // lexer.TokenKindIntersect, lexer.TokenKindExcept
 		p.termReq()
 	}
 }
 
 // limitClause parses a limit clause.
 func (p *Parser) limitClause() {
-	if !p.is(token.KindLimit) {
+	if !p.is(lexer.TokenKindLimit) {
 		return
 	}
 
 	p.pushChild(treeKindLimitClause)
 	defer p.pop()
 
-	p.termReq(token.KindLimit)
+	p.termReq(lexer.TokenKindLimit)
 	p.expression()
 
-	if p.term(token.KindOffset, token.KindComma) {
+	if p.term(lexer.TokenKindOffset, lexer.TokenKindComma) {
 		p.expression()
 	}
 }
@@ -2757,15 +2756,15 @@ func (p *Parser) update(withClause *tree) {
 		p.addChild(withClause)
 	}
 
-	p.termReq(token.KindUpdate)
+	p.termReq(lexer.TokenKindUpdate)
 
-	if p.term(token.KindOr) {
-		p.termReq(token.KindAbort, token.KindFail, token.KindIgnore, token.KindReplace, token.KindRollback)
+	if p.term(lexer.TokenKindOr) {
+		p.termReq(lexer.TokenKindAbort, lexer.TokenKindFail, lexer.TokenKindIgnore, lexer.TokenKindReplace, lexer.TokenKindRollback)
 	}
 
 	p.qualifiedTableName()
 
-	p.termReq(token.KindSet)
+	p.termReq(lexer.TokenKindSet)
 	p.updateSetItemList()
 	p.fromClause()
 	p.whereClause()
@@ -2779,10 +2778,10 @@ func (p *Parser) vacuum() {
 	p.pushChild(treeKindVacuum)
 	defer p.pop()
 
-	p.termReq(token.KindVacuum)
-	p.termKind(treeKindSchemaName, token.KindIdentifier, token.KindTemp)
+	p.termReq(lexer.TokenKindVacuum)
+	p.termKind(treeKindSchemaName, lexer.TokenKindIdentifier, lexer.TokenKindTemp)
 
-	if p.term(token.KindInto) {
+	if p.term(lexer.TokenKindInto) {
 		p.pushKind(treeKindFileName)
 		p.expression()
 		p.addChild(p.pop())
@@ -2794,7 +2793,7 @@ func (p *Parser) list(item func()) {
 	defer p.pop()
 
 	item()
-	for p.term(token.KindComma) {
+	for p.term(lexer.TokenKindComma) {
 		item()
 	}
 }
@@ -2828,15 +2827,15 @@ func (p *Parser) pop() *tree {
 	return t
 }
 
-func (p *Parser) is(k token.Kind) bool {
+func (p *Parser) is(k lexer.TokenKind) bool {
 	return p.isPos(0, k)
 }
 
-func (p *Parser) isPos(pos int, k token.Kind) bool {
+func (p *Parser) isPos(pos int, k lexer.TokenKind) bool {
 	return p.tok[pos].Kind == k
 }
 
-func (p *Parser) isSeq(k0, k1 token.Kind, ks ...token.Kind) bool {
+func (p *Parser) isSeq(k0, k1 lexer.TokenKind, ks ...lexer.TokenKind) bool {
 	if !p.isPos(0, k0) {
 		return false
 	}
@@ -2851,11 +2850,11 @@ func (p *Parser) isSeq(k0, k1 token.Kind, ks ...token.Kind) bool {
 	return true
 }
 
-func (p *Parser) isAnyOf(k0, k1 token.Kind, ks ...token.Kind) bool {
+func (p *Parser) isAnyOf(k0, k1 lexer.TokenKind, ks ...lexer.TokenKind) bool {
 	return p.isAnyOfPos(0, k0, k1, ks...)
 }
 
-func (p *Parser) isAnyOfPos(pos int, k0, k1 token.Kind, ks ...token.Kind) bool {
+func (p *Parser) isAnyOfPos(pos int, k0, k1 lexer.TokenKind, ks ...lexer.TokenKind) bool {
 	if p.tok[pos].Kind == k0 || p.tok[pos].Kind == k1 {
 		return true
 	}
@@ -2866,11 +2865,11 @@ func (p *Parser) isKeyword() bool {
 	return p.tok[0].Kind.IsKeyword()
 }
 
-func (p *Parser) term(tokKinds ...token.Kind) bool {
+func (p *Parser) term(tokKinds ...lexer.TokenKind) bool {
 	return p.termKind(treeKindToken, tokKinds...)
 }
 
-func (p *Parser) termKind(treeKind treeKind, tokKinds ...token.Kind) bool {
+func (p *Parser) termKind(treeKind treeKind, tokKinds ...lexer.TokenKind) bool {
 	if len(tokKinds) > 0 && !slices.Contains(tokKinds, p.tok[0].Kind) {
 		return false
 	}
@@ -2880,11 +2879,11 @@ func (p *Parser) termKind(treeKind treeKind, tokKinds ...token.Kind) bool {
 	return true
 }
 
-func (p *Parser) termReq(tokKinds ...token.Kind) {
+func (p *Parser) termReq(tokKinds ...lexer.TokenKind) {
 	p.termKindReq(treeKindToken, tokKinds...)
 }
 
-func (p *Parser) termKindReq(treeKind treeKind, tokKinds ...token.Kind) {
+func (p *Parser) termKindReq(treeKind treeKind, tokKinds ...lexer.TokenKind) {
 	if len(tokKinds) > 0 {
 		p.token(tokKinds[0], tokKinds[1:]...)
 	}
@@ -2893,13 +2892,13 @@ func (p *Parser) termKindReq(treeKind treeKind, tokKinds ...token.Kind) {
 	p.advance()
 }
 
-func (p *Parser) token(k token.Kind, ks ...token.Kind) token.Kind {
+func (p *Parser) token(k lexer.TokenKind, ks ...lexer.TokenKind) lexer.TokenKind {
 	return p.tokenPos(0, k, ks...)
 }
 
-func (p *Parser) tokenPos(pos int, k token.Kind, ks ...token.Kind) token.Kind {
+func (p *Parser) tokenPos(pos int, k lexer.TokenKind, ks ...lexer.TokenKind) lexer.TokenKind {
 	if p.tok[pos].Kind != k && !slices.Contains(ks, p.tok[pos].Kind) {
-		panic(&syntaxError{expected: append([]token.Kind{k}, ks...), got: p.tok[pos]})
+		panic(&syntaxError{expected: append([]lexer.TokenKind{k}, ks...), got: p.tok[pos]})
 	}
 	return p.tok[pos].Kind
 }
@@ -2907,13 +2906,13 @@ func (p *Parser) tokenPos(pos int, k token.Kind, ks ...token.Kind) token.Kind {
 // advance advances the lexer and put the next comments in p.comments
 // and the token after the comments in p.tok.
 func (p *Parser) advance() {
-	var tok *token.Token
-	var comments []*token.Token
+	var tok *lexer.Token
+	var comments []*lexer.Token
 	for {
 		tok = p.l.Next()
-		if tok.Kind == token.KindSQLComment || tok.Kind == token.KindCComment {
+		if tok.Kind == lexer.TokenKindSQLComment || tok.Kind == lexer.TokenKindCComment {
 			comments = append(comments, tok)
-		} else if tok.Kind != token.KindWhiteSpace {
+		} else if tok.Kind != lexer.TokenKindWhiteSpace {
 			if len(comments) > 0 {
 				p.comments[tok] = comments
 			}
