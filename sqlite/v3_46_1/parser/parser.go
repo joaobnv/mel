@@ -2908,8 +2908,12 @@ func (p *Parser) tokenPos(pos int, k lexer.TokenKind, ks ...lexer.TokenKind) lex
 func (p *Parser) advance() {
 	var tok *lexer.Token
 	var comments []*lexer.Token
+	var err error
 	for {
-		tok = p.l.Next()
+		tok, err = p.l.Next()
+		if err != nil {
+			panic(err)
+		}
 		if tok.Kind == lexer.TokenKindSQLComment || tok.Kind == lexer.TokenKindCComment {
 			comments = append(comments, tok)
 		} else if tok.Kind != lexer.TokenKindWhiteSpace {

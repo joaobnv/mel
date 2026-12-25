@@ -137,7 +137,7 @@ func TestSQLStatement(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			p := New(lexer.New([]byte(c.code)))
+			p := New(lexer.New(c.code))
 			parsed, comments := p.SQLStatement()
 
 			if str, equals := compare(c.code, comments, parsed, expected); !equals {
@@ -171,7 +171,7 @@ func TestSQLStatementError(t *testing.T) {
 					t.Errorf("unexpected %v", v)
 				}
 			}()
-			p := New(lexer.New([]byte(c.code)))
+			p := New(lexer.New(c.code))
 			p.SQLStatement()
 		})
 	}
@@ -1355,7 +1355,7 @@ func TestIsStartOfExpressionAtLeast4(t *testing.T) {
 	}
 
 	for _, c := range cases {
-		p := New(lexer.New([]byte(c.tok)))
+		p := New(lexer.New(c.tok))
 		p.advance()
 		p.advance()
 		p.advance()
@@ -1538,7 +1538,7 @@ func TestIsStartOfExpression(t *testing.T) {
 	}
 
 	for _, c := range cases {
-		p := New(lexer.New([]byte(c.tok)))
+		p := New(lexer.New(c.tok))
 		p.advance()
 		p.advance()
 		p.advance()
@@ -1562,7 +1562,7 @@ func TestIsLiteralValue(t *testing.T) {
 	}
 
 	for _, c := range cases {
-		p := New(lexer.New([]byte(c.tok)))
+		p := New(lexer.New(c.tok))
 		p.advance()
 		p.advance()
 		p.advance()
@@ -1586,7 +1586,7 @@ func TestIsBindParameter(t *testing.T) {
 	}
 
 	for _, c := range cases {
-		p := New(lexer.New([]byte(c.tok)))
+		p := New(lexer.New(c.tok))
 		p.advance()
 		p.advance()
 		p.advance()
@@ -2228,6 +2228,7 @@ func TestSelectStatementError(t *testing.T) {
 		{code: `SELECT 10 UNION`, msg: "expecting Select, got EOF"},
 		{code: `SELECT 10, LIMIT 10`, msg: "unexpected Limit"},
 		{code: `SELECT 10 LIMIT`, msg: "unexpected EOF"},
+		{code: `SELECT 0X`, msg: "expecting a hexadecimal digit"},
 	}
 
 	runTestsError(t, cases)
@@ -2641,7 +2642,7 @@ func runTests(t *testing.T, cases []testCase) {
 				t.Fatal(err)
 			}
 
-			p := New(lexer.New([]byte(c.code)))
+			p := New(lexer.New(c.code))
 
 			parsed, comments := p.SQLStatement()
 			if str, equals := compare(c.code, comments, parsed, expected); !equals {
@@ -2669,7 +2670,7 @@ func runTestsError(t *testing.T, cases []testCaseError) {
 					t.Errorf("unexpected: %v", v)
 				}
 			}()
-			p := New(lexer.New([]byte(c.code)))
+			p := New(lexer.New(c.code))
 			p.SQLStatement()
 		})
 	}
@@ -2700,7 +2701,7 @@ func newComparator(code string, comments map[*lexer.Token][]*lexer.Token) *compa
 	return &comparator{
 		tw:       tw,
 		b:        b,
-		l:        lexer.New([]byte(code)),
+		l:        lexer.New(code),
 		indent:   ". ",
 		comments: comments,
 	}
@@ -2812,8 +2813,12 @@ func (c *comparator) compareTerminals(parsed, expected *tree) bool {
 
 	var tok *lexer.Token
 	var comments []*lexer.Token
+	var err error
 	for {
-		tok = c.l.Next()
+		tok, err = c.l.Next()
+		if err != nil {
+			panic(err)
+		}
 		if tok.Kind == lexer.TokenKindSQLComment || tok.Kind == lexer.TokenKindCComment {
 			comments = append(comments, tok)
 		} else if tok.Kind != lexer.TokenKindWhiteSpace {

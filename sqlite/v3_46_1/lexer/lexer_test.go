@@ -1,6 +1,7 @@
 package lexer
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -12,9 +13,18 @@ import (
 
 // TestLexer tests the lexer.
 func TestLexer(t *testing.T) {
+	errNumericDigit := errors.New("expecting a numeric digit")
+	errHexDigit := errors.New("expecting a hexadecimal digit")
+	errParameterName := errors.New("expecting a parameter name")
+	errUnexpectedEOF := errors.New("unexpected EOF")
+	errExpectingEqual := errors.New(`expecting "="`)
+	errUnexpectedRune := errors.New("unexpected rune")
+	errUTF8Encoding := errors.New("utf-8 encoding invalid")
+
 	cases := []struct {
 		code   string
 		tokens []*Token
+		err    error
 	}{
 		{code: "", tokens: parseTokens(`<EOF>`)},
 		{code: "\t\n\x0C\x0D\x20", tokens: parseTokens(`<"\t\n\x0C\x0D\x20", WhiteSpace> <EOF>`)},
@@ -35,33 +45,33 @@ func TestLexer(t *testing.T) {
 		{code: "x'cafe", tokens: parseTokens("<\"x'cafe\", ErrorUnexpectedEOF> <EOF>")},
 		// the lexer doesn't care if the number of hexadecimal runes is even
 		{code: "x'C0FEE'", tokens: parseTokens("<\"x'C0FEE'\", Blob> <EOF>")},
-		{code: "x'CAR'", tokens: parseTokens("<\"x'CAR\", ErrorBlobNotHexadecimal> <\"'\", ErrorUnexpectedEOF> <EOF>")},
+		{code: "x'CAR'", tokens: parseTokens("<\"x'CA\", ErrorBlobNotHexadecimal> <\"R\", Identifier> <\"'\", ErrorUnexpectedEOF> <EOF>")},
 		{code: "1", tokens: parseTokens(`<"1", Numeric> <EOF>`)},
 		{code: "1234", tokens: parseTokens(`<"1234", Numeric> <EOF>`)},
 		{code: "1_2", tokens: parseTokens(`<"1_2", Numeric> <EOF>`)},
 		{code: "_1_2", tokens: parseTokens(`<"_1_2", Identifier> <EOF>`)},
-		{code: "1_2_", tokens: parseTokens(`<"1_2", Numeric> <"_", Identifier> <EOF>`)},
+		{code: "1_2_", err: errNumericDigit},
 		{code: "1.", tokens: parseTokens(`<"1.", Numeric> <EOF>`)},
 		{code: "1234.", tokens: parseTokens(`<"1234.", Numeric> <EOF>`)},
 		{code: "1_23_4.", tokens: parseTokens(`<"1_23_4.", Numeric> <EOF>`)},
 		{code: "1.0", tokens: parseTokens(`<"1.0", Numeric> <EOF>`)},
 		{code: "1.9_1", tokens: parseTokens(`<"1.9_1", Numeric> <EOF>`)},
-		{code: "1.9E", tokens: parseTokens(`<"1.9", Numeric> <"E", Identifier> <EOF>`)},
-		{code: "1.9e", tokens: parseTokens(`<"1.9", Numeric> <"e", Identifier> <EOF>`)},
-		{code: "1.9EA", tokens: parseTokens(`<"1.9", Numeric> <"EA", Identifier> <EOF>`)},
+		{code: "1.9E", err: errNumericDigit},
+		{code: "1.9e", err: errNumericDigit},
+		{code: "1.9EA", err: errNumericDigit},
 		{code: "1.9E8", tokens: parseTokens(`<"1.9E8", Numeric> <EOF>`)},
 		{code: "1.9e8_0", tokens: parseTokens(`<"1.9e8_0", Numeric> <EOF>`)},
 		{code: "1.9E+8_0", tokens: parseTokens(`<"1.9E+8_0", Numeric> <EOF>`)},
 		{code: "1.9e-00", tokens: parseTokens(`<"1.9e-00", Numeric> <EOF>`)},
-		{code: "1.9E-", tokens: parseTokens(`<"1.9", Numeric> <"E", Identifier> <"-", Minus> <EOF>`)},
-		{code: "1.9e+", tokens: parseTokens(`<"1.9", Numeric> <"e", Identifier> <"+", Plus> <EOF>`)},
-		{code: "1.9e+A", tokens: parseTokens(`<"1.9", Numeric> <"e", Identifier> <"+", Plus> <"A", Identifier> <EOF>`)},
+		{code: "1.9E-", err: errNumericDigit},
+		{code: "1.9e+", err: errNumericDigit},
+		{code: "1.9e+A", err: errNumericDigit},
 		{code: ".99", tokens: parseTokens(`<".99", Numeric> <EOF>`)},
 		{code: ".9e+3", tokens: parseTokens(`<".9e+3", Numeric> <EOF>`)},
 		{code: ".9_1e+3_2", tokens: parseTokens(`<".9_1e+3_2", Numeric> <EOF>`)},
 		{code: "0X92A", tokens: parseTokens(`<"0X92A", Numeric> <EOF>`)},
 		{code: "0x0_F", tokens: parseTokens(`<"0x0_F", Numeric> <EOF>`)},
-		{code: "0x0_F_", tokens: parseTokens(`<"0x0_F", Numeric> <"_", Identifier> <EOF>`)},
+		{code: "0x0_F_", err: errHexDigit},
 		{code: "0x0_FQ", tokens: parseTokens(`<"0x0_F", Numeric> <"Q", Identifier> <EOF>`)},
 		{code: "-- comment", tokens: parseTokens(`<"-- comment", SQLComment> <EOF>`)},
 		{code: "-- comment\ntable", tokens: parseTokens(`<"-- comment", SQLComment> <"\n", WhiteSpace> <"table", Table> <EOF>`)},
@@ -81,29 +91,29 @@ func TestLexer(t *testing.T) {
 		{code: ":_tab$20", tokens: parseTokens(`<":_tab$20", ColonVariable> <EOF>`)},
 		{code: ":select *", tokens: parseTokens(`<":select", ColonVariable> <" ", WhiteSpace> <"*", Asterisk> <EOF>`)},
 		{code: ":$", tokens: parseTokens(`<":$", ColonVariable> <EOF>`)},
-		{code: ":", tokens: parseTokens(`<":", ErrorUnexpectedEOF> <EOF>`)},
-		{code: ":?", tokens: parseTokens(`<":", ErrorInvalidCharacterAfter> <"?", QuestionVariable> <EOF>`)},
+		{code: ":", err: errParameterName},
+		{code: ":?", err: errParameterName},
 		{code: "@2", tokens: parseTokens(`<"@2", AtVariable> <EOF>`)},
 		{code: "@table", tokens: parseTokens(`<"@table", AtVariable> <EOF>`)},
 		{code: "@tab$le::(schema)", tokens: parseTokens(`<"@tab$le::(schema)", AtVariable> <EOF>`)},
 		{code: "@_tab$20", tokens: parseTokens(`<"@_tab$20", AtVariable> <EOF>`)},
 		{code: "@select *", tokens: parseTokens(`<"@select", AtVariable> <" ", WhiteSpace> <"*", Asterisk> <EOF>`)},
 		{code: "@$", tokens: parseTokens(`<"@$", AtVariable> <EOF>`)},
-		{code: "@", tokens: parseTokens(`<"@", ErrorUnexpectedEOF> <EOF>`)},
-		{code: "@?", tokens: parseTokens(`<"@", ErrorInvalidCharacterAfter> <"?", QuestionVariable> <EOF>`)},
+		{code: "@", err: errParameterName},
+		{code: "@?", err: errParameterName},
 		{code: "$2", tokens: parseTokens(`<"$2", DollarVariable> <EOF>`)},
 		{code: "$table", tokens: parseTokens(`<"$table", DollarVariable> <EOF>`)},
 		{code: "$tab$le", tokens: parseTokens(`<"$tab$le", DollarVariable> <EOF>`)},
 		{code: "$_tab$20", tokens: parseTokens(`<"$_tab$20", DollarVariable> <EOF>`)},
 		{code: "$select *", tokens: parseTokens(`<"$select", DollarVariable> <" ", WhiteSpace> <"*", Asterisk> <EOF>`)},
 		{code: "$$", tokens: parseTokens(`<"$$", DollarVariable> <EOF>`)},
-		{code: "$", tokens: parseTokens(`<"$", ErrorUnexpectedEOF> <EOF>`)},
-		{code: "$?", tokens: parseTokens(`<"$", ErrorInvalidCharacterAfter> <"?", QuestionVariable> <EOF>`)},
+		{code: "$", err: errParameterName},
+		{code: "$?", err: errParameterName},
 		{code: "$tab::le", tokens: parseTokens(`<"$tab::le", DollarVariable> <EOF>`)},
 		{code: "$tab:le", tokens: parseTokens(`<"$tab", DollarVariable> <":le", ColonVariable> <EOF>`)},
 		{code: "$tab::le::(variable)", tokens: parseTokens(`<"$tab::le::(variable)", DollarVariable> <EOF>`)},
 		{code: "$tab::le::()", tokens: parseTokens(`<"$tab::le::()", DollarVariable> <EOF>`)},
-		{code: "$tab::le::(variable", tokens: parseTokens(`<"$tab::le::(variable", ErrorUnexpectedEOF> <EOF>`)},
+		{code: "$tab::le::(variable", err: errUnexpectedEOF},
 		{code: "$tab::le::(variable)(ok)",
 			tokens: parseTokens(`<"$tab::le::(variable)", DollarVariable> <"(", LeftParen> <"ok", Identifier> <")", RightParen> <EOF>`)},
 		{code: "-", tokens: parseTokens(`<"-", Minus> <EOF>`)},
@@ -128,40 +138,51 @@ func TestLexer(t *testing.T) {
 		{code: ">>", tokens: parseTokens(`<">>", GreaterThanGreaterThan> <EOF>`)},
 		{code: ">", tokens: parseTokens(`<">", GreaterThan> <EOF>`)},
 		{code: "!=", tokens: parseTokens(`<"!=", ExclamationEqual> <EOF>`)},
-		{code: "!", tokens: parseTokens(`<"!", ErrorUnexpectedEOF> <EOF>`)},
-		{code: "!a", tokens: parseTokens(`<"!", ErrorInvalidCharacterAfter> <"a", Identifier> <EOF>`)},
+		{code: "!", err: errExpectingEqual},
+		{code: "!a", err: errExpectingEqual},
 		{code: ",", tokens: parseTokens(`<",", Comma> <EOF>`)},
 		{code: "&", tokens: parseTokens(`<"&", Ampersand> <EOF>`)},
 		{code: "~", tokens: parseTokens(`<"~", Tilde> <EOF>`)},
 		{code: "|", tokens: parseTokens(`<"|", Pipe> <EOF>`)},
 		{code: "||", tokens: parseTokens(`<"||", PipePipe> <EOF>`)},
 		{code: ".", tokens: parseTokens(`<".", Dot> <EOF>`)},
-		{code: "\x00", tokens: parseTokens(`<"\x00", ErrorInvalidCharacter> <EOF>`)},
-		{code: "^", tokens: parseTokens(`<"^", ErrorInvalidCharacter> <EOF>`)},
+		{code: "\x00", err: errUnexpectedRune},
+		{code: "^", err: errUnexpectedRune},
+		{code: string([]byte{0xFF, 0xFF, 0xFF, 0xFF}), err: errUTF8Encoding},
 	}
 
-	for _, c := range cases {
-		l := New([]byte(c.code))
+	for i, c := range cases {
+		t.Run(strconv.Itoa(i), func(t *testing.T) {
+			l := New(c.code)
 
-		var scanned []*Token
-		for {
-			tok := l.Next()
-			scanned = append(scanned, tok)
-			if tok.Kind == TokenKindEOF {
-				break
+			var scanned []*Token
+			for {
+				tok, err := l.Next()
+				if err != nil {
+					if c.err == nil {
+						t.Fatalf("%q: got error %q, want nil", c.code, err.Error())
+					} else if err.Error() != c.err.Error() {
+						t.Fatalf("%q: got error %q, want %q", c.code, err.Error(), c.err.Error())
+					}
+					return
+				}
+				scanned = append(scanned, tok)
+				if tok.Kind == TokenKindEOF {
+					break
+				}
 			}
-		}
 
-		equals := slices.EqualFunc(c.tokens, scanned, func(a, b *Token) bool {
-			return a.Kind == b.Kind && a.Lexeme == b.Lexeme
+			equals := slices.EqualFunc(c.tokens, scanned, func(a, b *Token) bool {
+				return a.Kind == b.Kind && a.Lexeme == b.Lexeme
+			})
+
+			if !equals {
+				t.Errorf("code=\"%s\": tokens differ", c.code)
+				var b strings.Builder
+				printTokens(&b, c.tokens, scanned)
+				t.Log(b.String())
+			}
 		})
-
-		if !equals {
-			t.Errorf("code=\"%s\": tokens differ", c.code)
-			var b strings.Builder
-			printTokens(&b, c.tokens, scanned)
-			t.Log(b.String())
-		}
 	}
 }
 
@@ -182,117 +203,6 @@ func printTokens(b *strings.Builder, expected, scanned []*Token) {
 	for i := len(expected); i < len(scanned); i++ {
 		fmt.Fprintf(tw, "\t%s\n", scanned[i])
 	}
-}
-
-// TestReaderReadPanic tests the case where the reader reads from a invalid UTF-8 encoded byte slice.
-func TestReaderReadPanic(t *testing.T) {
-	defer func() {
-		resultPanic := recover()
-		if resultPanic == nil {
-			t.Errorf("not panic")
-			return
-		}
-		err := resultPanic.(error)
-		if err.Error() != "utf-8 encoding invalid" {
-			t.Errorf("invalid error message: %s", err)
-		}
-	}()
-	data := []byte{0xFF, 0xFF, 0xFF, 0xFF}
-	r := newReader(data)
-	r.readRune()
-}
-
-// TestReaderPeekPanic tests the case where the reader peeks from a invalid UTF-8 encoded byte slice.
-func TestReaderPeekPanic(t *testing.T) {
-	defer func() {
-		resultPanic := recover()
-		if resultPanic == nil {
-			t.Errorf("not panic")
-			return
-		}
-		err := resultPanic.(error)
-		if err.Error() != "utf-8 encoding invalid" {
-			t.Errorf("invalid error message: %s", err)
-		}
-	}()
-	data := []byte{0xFF, 0xFF, 0xFF, 0xFF}
-	r := newReader(data)
-	r.peekRune()
-}
-
-// TestReaderPeekPanic tests the case where the reader peekNRunes reads from a invalid UTF-8 encoded byte slice.
-func TestReaderPeekNPanic(t *testing.T) {
-	defer func() {
-		resultPanic := recover()
-		if resultPanic == nil {
-			t.Errorf("not panic")
-			return
-		}
-		err := resultPanic.(error)
-		if err.Error() != "utf-8 encoding invalid" {
-			t.Errorf("invalid error message: %s", err)
-		}
-	}()
-	data := []byte{0xFF, 0xFF, 0xFF, 0xFF}
-	r := newReader(data)
-	r.peekNRunes(1)
-}
-
-// TestReaderUnreadOnStart tests the case where the read is at the start and we try a unreadRune.
-func TestReaderUnreadOnStart(t *testing.T) {
-	data := []byte{0x00}
-	r := newReader(data)
-	onStart := r.unreadRune()
-	if !onStart {
-		t.Error("not on start")
-	}
-}
-
-// TestReaderUnreadOnStart tests the case where the unreadRune is called more than one times.
-func TestReaderMoreThanOneUnread(t *testing.T) {
-	r := newReader([]byte("abcde"))
-
-	r.readRune()
-	r.readRune()
-	r.readRune()
-	r.readRune()
-	r.readRune()
-
-	r.unreadRune()
-	r.unreadRune()
-	r.unreadRune()
-	r.unreadRune()
-	r.unreadRune()
-
-	rn, eof := r.readRune()
-	if eof {
-		t.Errorf("at EOF")
-		return
-	}
-
-	if rn != 'a' {
-		t.Errorf("exected 'a', got %q", rn)
-	}
-}
-
-// TestReaderUnreadPanic tests the case where a unreadRune cannot find a valid start of rune.
-func TestReaderUnreadPanic(t *testing.T) {
-	defer func() {
-		resultPanic := recover()
-		if resultPanic == nil {
-			t.Errorf("not panic")
-			return
-		}
-		err := resultPanic.(error)
-		if err.Error() != "utf-8 encoding invalid" {
-			t.Errorf("invalid error message: %s", err)
-		}
-	}()
-	data := []byte{0x00, 0xFF, 0xFF, 0xFF}
-	r := newReader(data)
-	r.readRune()
-	data[0] = 0b10111111
-	r.unreadRune()
 }
 
 // parseTokens unmarshalls tokens from code.
